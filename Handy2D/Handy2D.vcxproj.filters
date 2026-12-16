@@ -30,7 +30,7 @@
     <ClInclude Include="src\sdlmanager.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="src\Time.h">
+    <ClInclude Include="src\GameTime.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\GameLogic.h">
@@ -95,7 +95,7 @@
     <ClCompile Include="src\SDLManager.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\Time.cpp">
+    <ClCompile Include="src\GameTime.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\RenderLayer.cpp">

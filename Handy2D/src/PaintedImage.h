@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <string>
 
 struct SDL_Surface;
 struct STextureRef;

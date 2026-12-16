@@ -9,7 +9,7 @@
 #include "SDL_ttf.h"
 #include "PaintedImage.h"
 #include "Texture.h"
-#include "Time.h"
+#include "GameTime.h"
 #include "CollisionManager.h"
 #include "SDL_mixer.h"
 

@@ -4,7 +4,7 @@
 
 //these could go to stdafx
 #include "Geometry.h"
-#include "Time.h"
+#include "GameTime.h"
 #include <map>
 #include <list>
 #include <string>

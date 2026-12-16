@@ -1,6 +1,6 @@
 #include "SDL.h"
 #include "Input.h"
-#include "Time.h"
+#include "GameTime.h"
 #include <iostream>
 
 std::unordered_map<int, SToggleState> Input::m_aButtonStates;
