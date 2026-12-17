@@ -1,7 +1,7 @@
 #include "SDL.h"
 #include "SDL_ttf.h"
 #include "Sprite.h"
-#include "SDLManager.h"
+#include "Core/SDLManager.h"
 #include "Font.h"
 
 

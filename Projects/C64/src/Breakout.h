@@ -1,6 +1,6 @@
 #pragma once
-#include "gamelogic.h"
-#include "C64Renderer.h"
+#include "Core/gamelogic.h"
+#include "Render/C64Renderer.h"
 #include "Shop.h"
 #include "Title.h"
 #include "Game.h"

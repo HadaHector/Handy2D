@@ -1,10 +1,10 @@
 #pragma once
 #include <map>
 #include <string>
-#include "Geometry.h"
+#include "Core/Geometry.h"
 #include <memory>
 #include <functional>
-#include "Color.h"
+#include "Core/Color.h"
 
 struct SDL_Texture;
 struct SDL_Surface;

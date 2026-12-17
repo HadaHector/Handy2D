@@ -1,5 +1,5 @@
 #include "GameObject.h"
-#include "SDLManager.h"
+#include "Core/SDLManager.h"
 #include "CollisionManager.h"
 
 

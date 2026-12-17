@@ -1,6 +1,6 @@
 #pragma once
 #include "RenderLayer.h"
-#include "Color.h"
+#include "Core/Color.h"
 #include "PaintedImage.h"
 
 enum class EC64Color

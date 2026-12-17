@@ -1,16 +1,16 @@
 ﻿#pragma once
 #include "RatGame.h"
-#include "SDLManager.h"
-#include "RenderLayer.h"
+#include "Core/SDLManager.h"
+#include "Render/RenderLayer.h"
 #include <array>
-#include "Input.h"
+#include "Core/Input.h"
 #include <algorithm>
-#include "GameObject.h"
-#include "GuiLayer.h"
+#include "Game/GameObject.h"
+#include "Render/GuiLayer.h"
 #include <stdlib.h>
-#include "CollisionManager.h"
+#include "Game/CollisionManager.h"
 #include <random>
-#include "PaintedImage.h"
+#include "Render/PaintedImage.h"
 
 const double PI = 3.141592653589793238463;
 

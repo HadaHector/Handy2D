@@ -1,8 +1,8 @@
 #include "Shop.h"
 #include "Breakout.h"
-#include "Input.h"
+#include "Core/Input.h"
 #include "Game.h"
-#include "Audio.h"
+#include "Audio/Audio.h"
 
 CShop::CShop()
 {

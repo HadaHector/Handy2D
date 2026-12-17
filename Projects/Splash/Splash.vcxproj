@@ -79,7 +79,7 @@
       <Optimization>Disabled</Optimization>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Projects\Handy2D\src\;$(SolutionDir)Dependencies\json11\;$(SolutionDir)Dependencies\SDL2-2.0.9\include\;$(SolutionDir)Dependencies\SDL2_image-2.0.4\include\;$(SolutionDir)Dependencies\SDL2_ttf-2.0.14\include\;$(SolutionDir)Dependencies\SDL2_mixer-2.0.4\include\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)Projects\Handy2D\;$(SolutionDir)Dependencies\json11\;$(SolutionDir)Dependencies\SDL2-2.0.9\include\;$(SolutionDir)Dependencies\SDL2_image-2.0.4\include\;$(SolutionDir)Dependencies\SDL2_ttf-2.0.14\include\;$(SolutionDir)Dependencies\SDL2_mixer-2.0.4\include\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -91,6 +91,7 @@
       <Optimization>Disabled</Optimization>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)Projects\Handy2D\;$(SolutionDir)Dependencies\json11\;$(SolutionDir)Dependencies\SDL2-2.0.9\include\;$(SolutionDir)Dependencies\SDL2_image-2.0.4\include\;$(SolutionDir)Dependencies\SDL2_ttf-2.0.14\include\;$(SolutionDir)Dependencies\SDL2_mixer-2.0.4\include\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -101,7 +102,7 @@
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Projects\Handy2D\src\;$(SolutionDir)Dependencies\json11\;$(SolutionDir)Dependencies\SDL2-2.0.9\include\;$(SolutionDir)Dependencies\SDL2_image-2.0.4\include\;$(SolutionDir)Dependencies\SDL2_ttf-2.0.14\include\;$(SolutionDir)Dependencies\SDL2_mixer-2.0.4\include\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)Projects\Handy2D\;$(SolutionDir)Dependencies\json11\;$(SolutionDir)Dependencies\SDL2-2.0.9\include\;$(SolutionDir)Dependencies\SDL2_image-2.0.4\include\;$(SolutionDir)Dependencies\SDL2_ttf-2.0.14\include\;$(SolutionDir)Dependencies\SDL2_mixer-2.0.4\include\</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
@@ -116,6 +117,7 @@
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(SolutionDir)Projects\Handy2D\;$(SolutionDir)Dependencies\json11\;$(SolutionDir)Dependencies\SDL2-2.0.9\include\;$(SolutionDir)Dependencies\SDL2_image-2.0.4\include\;$(SolutionDir)Dependencies\SDL2_ttf-2.0.14\include\;$(SolutionDir)Dependencies\SDL2_mixer-2.0.4\include\</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
@@ -123,12 +125,12 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="Assets.cpp" />
+    <ClCompile Include="Assets\Assets.cpp" />
     <ClCompile Include="..\..\Dependencies\json11\json11.cpp" />
-    <ClCompile Include="JsonIO.cpp" />
+    <ClCompile Include="IO\JsonIO.cpp" />
     <ClCompile Include="Splash.cpp" />
     <ClCompile Include="SplashGame.cpp" />
-    <ClCompile Include="TiledMapRenderer.cpp" />
+    <ClCompile Include="Map\TiledMapRenderer.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Handy2D\Handy2D.vcxproj">
@@ -136,16 +138,16 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Assets.h" />
-    <ClInclude Include="EnumStrings.h" />
-    <ClInclude Include="IOSchema.h" />
-    <ClInclude Include="IOSchemaStore.h" />
-    <ClInclude Include="IOType.h" />
+    <ClInclude Include="Assets\Assets.h" />
+    <ClInclude Include="IO\EnumStrings.h" />
+    <ClInclude Include="IO\IOSchema.h" />
+    <ClInclude Include="IO\IOSchemaStore.h" />
+    <ClInclude Include="IO\IOType.h" />
     <ClInclude Include="..\..\Dependencies\json11\json11.hpp" />
-    <ClInclude Include="JsonIO.h" />
+    <ClInclude Include="IO\JsonIO.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="SplashGame.h" />
-    <ClInclude Include="TiledMapRenderer.h" />
+    <ClInclude Include="Map\TiledMapRenderer.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="Splash.rc" />

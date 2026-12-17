@@ -2,15 +2,15 @@
 #include <chrono>
 #include <array>
 #include <iostream>
-#include "RenderLayer.h"
+#include "Render/RenderLayer.h"
 #include "Input.h"
 #include "SDL.h"
 #include "SDL_image.h"
 #include "SDL_ttf.h"
-#include "PaintedImage.h"
-#include "Texture.h"
+#include "Render/PaintedImage.h"
+#include "Render/Texture.h"
 #include "GameTime.h"
-#include "CollisionManager.h"
+#include "Game/CollisionManager.h"
 #include "SDL_mixer.h"
 
 //#include "vld.h"

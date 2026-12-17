@@ -1,10 +1,10 @@
 #pragma once
 #include <memory>
-#include "Macros.h"
+#include "Core/Macros.h"
 #include "Texture.h"
-#include "Geometry.h"
+#include "Core/Geometry.h"
 #include "RenderLayer.h"
-#include "Color.h"
+#include "Core/Color.h"
 
 class CRenderLayer;
 

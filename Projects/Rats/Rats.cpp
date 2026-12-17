@@ -1,5 +1,5 @@
 
-#include "SDLManager.h"
+#include "Core/SDLManager.h"
 #include "RatGame.h"
 
 #include <Windows.h>

@@ -1,7 +1,7 @@
 #include "Texture.h"
 #include <SDL.h>
 #include <SDL_image.h>
-#include "SDLManager.h"
+#include "Core/SDLManager.h"
 
 
 std::map<std::string, std::shared_ptr<CTexture>> CTexture::m_mStore;

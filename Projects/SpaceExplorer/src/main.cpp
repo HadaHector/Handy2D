@@ -1,7 +1,7 @@
-#include "SDLManager.h"
-#include "GuiLayer.h"
-#include "PaintedImage.h"
-#include "Input.h"
+#include "Core/SDLManager.h"
+#include "Render/GuiLayer.h"
+#include "Render/PaintedImage.h"
+#include "Core/Input.h"
 #include <Windows.h>
 #include <random>
 

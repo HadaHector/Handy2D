@@ -1,7 +1,7 @@
 #pragma once
 #include "Base.h"
-#include "sdlmanager.h"
-#include "C64Renderer.h"
+#include "Core/sdlmanager.h"
+#include "Render/C64Renderer.h"
 
 enum EMaterial
 {

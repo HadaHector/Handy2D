@@ -1,5 +1,5 @@
-#include "SDLManager.h"
-#include "GuiLayer.h"
+#include "Core/SDLManager.h"
+#include "Render/GuiLayer.h"
 #include <Windows.h>
 
 

@@ -19,46 +19,46 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="src\Audio.h" />
-    <ClInclude Include="src\C64Renderer.h" />
-    <ClInclude Include="src\CollisionManager.h" />
-    <ClInclude Include="src\Color.h" />
-    <ClInclude Include="src\Font.h" />
-    <ClInclude Include="src\GameLogic.h" />
-    <ClInclude Include="src\GuiLayer.h" />
-    <ClInclude Include="src\Handy2D.h" />
-    <ClInclude Include="src\Keys.h" />
-    <ClInclude Include="src\Macros.h" />
-    <ClInclude Include="src\RenderLayer.h" />
-    <ClInclude Include="src\Sound.h" />
-    <ClInclude Include="src\Sprite.h" />
-    <ClInclude Include="src\TextboxSprite.h" />
-    <ClInclude Include="src\Texture.h" />
-    <ClInclude Include="src\GameObject.h" />
-    <ClInclude Include="src\Geometry.h" />
-    <ClInclude Include="src\Input.h" />
-    <ClInclude Include="src\PaintedImage.h" />
-    <ClInclude Include="src\sdlmanager.h" />
-    <ClInclude Include="src\GameTime.h" />
+    <ClInclude Include="Audio\Audio.h" />
+    <ClInclude Include="Render\C64Renderer.h" />
+    <ClInclude Include="Game\CollisionManager.h" />
+    <ClInclude Include="Core\Color.h" />
+    <ClInclude Include="Render\Font.h" />
+    <ClInclude Include="Core\GameLogic.h" />
+    <ClInclude Include="Render\GuiLayer.h" />
+    <ClInclude Include="Handy2D.h" />
+    <ClInclude Include="Core\Keys.h" />
+    <ClInclude Include="Core\Macros.h" />
+    <ClInclude Include="Render\RenderLayer.h" />
+    <ClInclude Include="Audio\Sound.h" />
+    <ClInclude Include="Render\Sprite.h" />
+    <ClInclude Include="Render\TextboxSprite.h" />
+    <ClInclude Include="Render\Texture.h" />
+    <ClInclude Include="Game\GameObject.h" />
+    <ClInclude Include="Core\Geometry.h" />
+    <ClInclude Include="Core\Input.h" />
+    <ClInclude Include="Render\PaintedImage.h" />
+    <ClInclude Include="Core\sdlmanager.h" />
+    <ClInclude Include="Core\GameTime.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="src\Audio.cpp" />
-    <ClCompile Include="src\C64Renderer.cpp" />
-    <ClCompile Include="src\CollisionManager.cpp" />
-    <ClCompile Include="src\Color.cpp" />
-    <ClCompile Include="src\Font.cpp" />
-    <ClCompile Include="src\RenderLayer.cpp" />
-    <ClCompile Include="src\Sound.cpp" />
-    <ClCompile Include="src\Sprite.cpp" />
-    <ClCompile Include="src\TextboxSprite.cpp" />
-    <ClCompile Include="src\Texture.cpp" />
-    <ClCompile Include="src\GameObject.cpp" />
-    <ClCompile Include="src\Geometry.cpp" />
-    <ClCompile Include="src\GuiLayer.cpp" />
-    <ClCompile Include="src\Input.cpp" />
-    <ClCompile Include="src\PaintedImage.cpp" />
-    <ClCompile Include="src\SDLManager.cpp" />
-    <ClCompile Include="src\GameTime.cpp" />
+    <ClCompile Include="Audio\Audio.cpp" />
+    <ClCompile Include="Render\C64Renderer.cpp" />
+    <ClCompile Include="Game\CollisionManager.cpp" />
+    <ClCompile Include="Core\Color.cpp" />
+    <ClCompile Include="Render\Font.cpp" />
+    <ClCompile Include="Render\RenderLayer.cpp" />
+    <ClCompile Include="Audio\Sound.cpp" />
+    <ClCompile Include="Render\Sprite.cpp" />
+    <ClCompile Include="Render\TextboxSprite.cpp" />
+    <ClCompile Include="Render\Texture.cpp" />
+    <ClCompile Include="Game\GameObject.cpp" />
+    <ClCompile Include="Core\Geometry.cpp" />
+    <ClCompile Include="Render\GuiLayer.cpp" />
+    <ClCompile Include="Core\Input.cpp" />
+    <ClCompile Include="Render\PaintedImage.cpp" />
+    <ClCompile Include="Core\SDLManager.cpp" />
+    <ClCompile Include="Core\GameTime.cpp" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>15.0</VCProjectVersion>
@@ -112,7 +112,7 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
-    <IncludePath>$(Handy2DDependencies)SDL2-2.0.9\include;$(Handy2DDependencies)SDL2_image-2.0.4\include;$(Handy2DDependencies)SDL2_ttf-2.0.14\include;$(Handy2DDependencies)SDL2_mixer-2.0.4\include;$(IncludePath)</IncludePath>
+    <IncludePath>$(ProjectDir);$(Handy2DDependencies)SDL2-2.0.9\include;$(Handy2DDependencies)SDL2_image-2.0.4\include;$(Handy2DDependencies)SDL2_ttf-2.0.14\include;$(Handy2DDependencies)SDL2_mixer-2.0.4\include;$(IncludePath)</IncludePath>
     <LibraryPath>$(Handy2DDependencies)SDL2-2.0.9\lib\$(SDLArch);$(Handy2DDependencies)SDL2_image-2.0.4\lib\$(SDLArch);$(Handy2DDependencies)SDL2_ttf-2.0.14\lib\$(SDLArch);$(Handy2DDependencies)SDL2_mixer-2.0.4\lib\$(SDLArch);$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">

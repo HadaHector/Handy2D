@@ -1,7 +1,7 @@
 #pragma once
 #include <vector>
-#include "Geometry.h"
-#include "Sprite.h"
+#include "Core/Geometry.h"
+#include "Render/Sprite.h"
 
 struct SOverlapEvent;
 struct SCollisionEvent;

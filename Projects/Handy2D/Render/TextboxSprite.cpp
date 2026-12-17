@@ -1,7 +1,7 @@
 #include <string>
 #include "TextboxSprite.h"
 #include <algorithm>
-#include "sdlmanager.h"
+#include "Core/sdlmanager.h"
 #include "Sprite.h"
 #include "Font.h"
 

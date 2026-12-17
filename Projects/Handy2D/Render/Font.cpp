@@ -1,7 +1,7 @@
 #include "Font.h"
 #include "SDL_ttf.h"
 #include <assert.h>
-#include "sdlmanager.h"
+#include "Core/sdlmanager.h"
 #include <cctype>
 
 #if defined(_WIN32) || defined(_WIN64)

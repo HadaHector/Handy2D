@@ -1,9 +1,9 @@
 #include "Game.h"
-#include "SDLManager.h"
+#include "Core/SDLManager.h"
 #include <algorithm>
-#include "Input.h"
+#include "Core/Input.h"
 #include "Breakout.h"
-#include "Audio.h"
+#include "Audio/Audio.h"
 
 extern std::vector<SC64Char> g_aLoadedChars;
 

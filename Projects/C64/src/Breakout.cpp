@@ -1,7 +1,7 @@
-#include "SDLManager.h"
+#include "Core/SDLManager.h"
 #include "Breakout.h"
-#include "Input.h"
-#include "Audio.h"
+#include "Core/Input.h"
+#include "Audio/Audio.h"
 
 #include <fstream>
 #include <sstream>

@@ -1,7 +1,7 @@
 #pragma once
 #include "Handy2D.h"
 #include <array>
-#include "EnumStrings.h"
+#include "IO/EnumStrings.h"
 
 class CAsset;
 
