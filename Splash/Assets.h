@@ -1,11 +1,14 @@
 #pragma once
 #include "Sprite.h"
 #include "TiledMapRenderer.h"
+#include "JsonIO.h"
 
 //an asset is a description of an object that can be placed on the map
 class CAsset
 {
 public:
+
+	void DefineSchema( CIOSchema& Schema );
 	const std::string& GetName() const { return m_sName; }
 	int GetBuildPrice() const { return m_nBuildPrice; }
 	int GetDestroyPrice() const { return m_nDestroyPrice; }

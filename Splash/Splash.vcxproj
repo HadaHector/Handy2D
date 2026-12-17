@@ -187,6 +187,7 @@
   <ItemGroup>
     <ClCompile Include="Assets.cpp" />
     <ClCompile Include="json11.cpp" />
+    <ClCompile Include="JsonIO.cpp" />
     <ClCompile Include="Splash.cpp" />
     <ClCompile Include="SplashGame.cpp" />
     <ClCompile Include="TiledMapRenderer.cpp" />
@@ -198,7 +199,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Assets.h" />
+    <ClInclude Include="EnumStrings.h" />
     <ClInclude Include="json11.hpp" />
+    <ClInclude Include="JsonIO.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="SplashGame.h" />
     <ClInclude Include="TiledMapRenderer.h" />

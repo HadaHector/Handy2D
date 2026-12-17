@@ -1,6 +1,7 @@
 #pragma once
 #include "RenderLayer.h"
 #include <array>
+#include "EnumStrings.h"
 
 class CAsset;
 
@@ -48,6 +49,13 @@ struct STileSpriteData
 	};
 	std::array<std::vector<SSpriteData>, (int)ETileSpriteSlot::LAST> m_aSprites;
 };
+
+ENUM_STRINGS(STileSpriteData::ETileSpriteSlot,
+	{ STileSpriteData::ETileSpriteSlot::Object, "object" },
+	{ STileSpriteData::ETileSpriteSlot::Side0,   "fence" },
+	{ STileSpriteData::ETileSpriteSlot::SmallObject0, "smallobject" },
+	{ STileSpriteData::ETileSpriteSlot::Ground, "ground" }
+)
 
 struct SGroundTileSet
 {

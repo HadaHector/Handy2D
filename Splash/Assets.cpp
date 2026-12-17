@@ -3,6 +3,19 @@
 #include <fstream>
 #include <streambuf>
 
+REGISTER_IOSCHEMA(CAsset)
+
+void CAsset::DefineSchema(CIOSchema& Schema)
+{
+	IO_MEMBER(m_sName, "name");
+	IO_MEMBER(m_nBuildPrice, "buildprice");
+	IO_MEMBER(m_nDestroyPrice, "destroyprice");
+	IO_MEMBER(m_SpriteData.m_sData, "spritedata");
+	IO_MEMBER(m_SpriteData.m_nHeight, "spriteheight");
+	IO_MEMBER(m_eSpriteSlot, "spriteslot");
+
+}
+
 bool CAsset::LoadFromFile(const std::string & sPath)
 {
 	using namespace json11;
@@ -17,30 +30,7 @@ bool CAsset::LoadFromFile(const std::string & sPath)
 		return false;
 	}
 
-	m_sName = jData["name"].string_value();
-	m_nBuildPrice = jData["buildprice"].int_value();
-	m_nDestroyPrice = jData["destroyprice"].int_value();
-
-	m_SpriteData.m_sData = jData["spritedata"].string_value();
-	m_SpriteData.m_nHeight = jData["spriteheight"].int_value();
-
-	std::string sTmp = jData["spriteslot"].string_value();
-	if (sTmp == "" || sTmp == "object")
-	{
-		m_eSpriteSlot = STileSpriteData::Object;
-	}
-	else if (sTmp == "fence")
-	{
-		m_eSpriteSlot = STileSpriteData::Side0;
-	}
-	else if (sTmp == "smallobject")
-	{
-		m_eSpriteSlot = STileSpriteData::SmallObject0;
-	}
-	else if (sTmp == "ground")
-	{
-		m_eSpriteSlot = STileSpriteData::Ground;
-	}
+	CIOSchemaStore::GetInstance().GetSchema<CAsset>()->Read(this, jData);
 
 	if (jData["sprites"].is_array())
 	{
