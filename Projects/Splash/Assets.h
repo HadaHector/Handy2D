@@ -1,7 +1,7 @@
 #pragma once
-#include "Sprite.h"
+#include "Handy2D.h"
 #include "TiledMapRenderer.h"
-#include "JsonIO.h"
+#include "IOSchemaStore.h"
 
 //an asset is a description of an object that can be placed on the map
 class CAsset
@@ -31,4 +31,4 @@ public:
 	CAsset* GetAsset(const std::string& sName);
 private:
 	std::map<std::string, CAsset> m_mAssets;
-};
+};

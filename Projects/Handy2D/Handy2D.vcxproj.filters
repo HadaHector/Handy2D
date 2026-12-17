@@ -69,6 +69,9 @@
     <ClInclude Include="src\Macros.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\Handy2D.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\GuiLayer.h">
       <Filter>Header Files</Filter>
     </ClInclude>

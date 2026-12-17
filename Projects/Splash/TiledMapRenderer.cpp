@@ -1,5 +1,5 @@
 #include "TiledMapRenderer.h"
-#include "Input.h"
+#include "Handy2D.h"
 #include <cassert>
 #include "SplashGame.h"
 #include "Assets.h"

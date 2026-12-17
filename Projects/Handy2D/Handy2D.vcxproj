@@ -26,6 +26,7 @@
     <ClInclude Include="src\Font.h" />
     <ClInclude Include="src\GameLogic.h" />
     <ClInclude Include="src\GuiLayer.h" />
+    <ClInclude Include="src\Handy2D.h" />
     <ClInclude Include="src\Keys.h" />
     <ClInclude Include="src\Macros.h" />
     <ClInclude Include="src\RenderLayer.h" />

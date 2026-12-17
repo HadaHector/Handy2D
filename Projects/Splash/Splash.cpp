@@ -1,5 +1,5 @@
 
-#include "SDLManager.h"
+#include "Handy2D.h"
 #include "SplashGame.h"
 
 #include <Windows.h>

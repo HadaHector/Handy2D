@@ -53,6 +53,15 @@
     <ClInclude Include="EnumStrings.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="IOSchema.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="IOSchemaStore.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="IOType.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="JsonIO.h">
       <Filter>Header Files</Filter>
     </ClInclude>

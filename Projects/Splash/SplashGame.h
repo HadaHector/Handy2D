@@ -1,11 +1,7 @@
 #pragma once
-#include "SDLManager.h"
-#include "RenderLayer.h"
+#include "Handy2D.h"
 #include <array>
-#include "Input.h"
 #include <algorithm>
-#include "GameObject.h"
-#include "GuiLayer.h"
 #include <stdlib.h>
 
 

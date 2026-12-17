@@ -1,17 +1,10 @@
 ﻿#pragma once
 #include "SplashGame.h"
-#include "SDLManager.h"
-#include "RenderLayer.h"
+#include "Handy2D.h"
 #include <array>
-#include "Input.h"
 #include <algorithm>
-#include "GameObject.h"
-#include "GuiLayer.h"
 #include <stdlib.h>
-#include "CollisionManager.h"
 #include <random>
-#include "PaintedImage.h"
-#include "Audio.h"
 #include "TiledMapRenderer.h"
 #include "Assets.h"
 

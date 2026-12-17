@@ -79,7 +79,7 @@
       <Optimization>Disabled</Optimization>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Projects\Handy2D\src\;$(SolutionDir)Dependencies\json11\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Projects\Handy2D\src\;$(SolutionDir)Dependencies\json11\;$(SolutionDir)Dependencies\SDL2-2.0.9\include\;$(SolutionDir)Dependencies\SDL2_image-2.0.4\include\;$(SolutionDir)Dependencies\SDL2_ttf-2.0.14\include\;$(SolutionDir)Dependencies\SDL2_mixer-2.0.4\include\;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -101,7 +101,7 @@
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>$(SolutionDir)Projects\Handy2D\src\;$(SolutionDir)Dependencies\json11\</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)Projects\Handy2D\src\;$(SolutionDir)Dependencies\json11\;$(SolutionDir)Dependencies\SDL2-2.0.9\include\;$(SolutionDir)Dependencies\SDL2_image-2.0.4\include\;$(SolutionDir)Dependencies\SDL2_ttf-2.0.14\include\;$(SolutionDir)Dependencies\SDL2_mixer-2.0.4\include\</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
@@ -138,6 +138,9 @@
   <ItemGroup>
     <ClInclude Include="Assets.h" />
     <ClInclude Include="EnumStrings.h" />
+    <ClInclude Include="IOSchema.h" />
+    <ClInclude Include="IOSchemaStore.h" />
+    <ClInclude Include="IOType.h" />
     <ClInclude Include="..\..\Dependencies\json11\json11.hpp" />
     <ClInclude Include="JsonIO.h" />
     <ClInclude Include="resource.h" />
