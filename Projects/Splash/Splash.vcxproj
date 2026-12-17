@@ -126,6 +126,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Assets\Assets.cpp" />
+    <ClCompile Include="Data\DataStore.cpp" />
     <ClCompile Include="..\..\Dependencies\json11\json11.cpp" />
     <ClCompile Include="IO\JsonIO.cpp" />
     <ClCompile Include="Splash.cpp" />
@@ -139,6 +140,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Assets\Assets.h" />
+    <ClInclude Include="Data\DataLink.h" />
+    <ClInclude Include="Data\DataStore.h" />
     <ClInclude Include="IO\EnumStrings.h" />
     <ClInclude Include="IO\IOSchema.h" />
     <ClInclude Include="IO\IOSchemaStore.h" />
