@@ -247,3 +247,8 @@ ModelManifest.xml
 
 # FAKE - F# Make
 .fake/
+
+# third-party binaries are needed to build: keep the SDL lib folders tracked
+# (the x86/ and x64/ rules above would hide them)
+!Dependencies/**/lib/[Xx]86/
+!Dependencies/**/lib/[Xx]64/

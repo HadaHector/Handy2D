@@ -3,19 +3,19 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio 14
 VisualStudioVersion = 14.0.25123.0
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Handy2D", "Handy2D\Handy2D.vcxproj", "{613601C6-AD4B-4751-8723-362F59786B00}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Handy2D", "Projects\Handy2D\Handy2D.vcxproj", "{613601C6-AD4B-4751-8723-362F59786B00}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Minesweeper", "Minesweeper\Minesweeper.vcxproj", "{5E47AF21-5894-46B3-8022-C17EB25B36CD}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Minesweeper", "Projects\Minesweeper\Minesweeper.vcxproj", "{5E47AF21-5894-46B3-8022-C17EB25B36CD}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Rats", "Rats\Rats.vcxproj", "{84B26F33-506C-4C3F-9D8C-CF604BDC719B}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Rats", "Projects\Rats\Rats.vcxproj", "{84B26F33-506C-4C3F-9D8C-CF604BDC719B}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "UITest", "UITest\UITest.vcxproj", "{507FD794-9B09-4C39-9D58-E6B86CDAB2CE}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "UITest", "Projects\UITest\UITest.vcxproj", "{507FD794-9B09-4C39-9D58-E6B86CDAB2CE}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "SpaceExplorer", "SpaceExplorer\SpaceExplorer.vcxproj", "{5BA131DA-23D8-4402-A2F6-C836B7FA70CD}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "SpaceExplorer", "Projects\SpaceExplorer\SpaceExplorer.vcxproj", "{5BA131DA-23D8-4402-A2F6-C836B7FA70CD}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "C64", "C64\C64.vcxproj", "{89FDC0CF-91D6-43B4-BAF4-C139D130527D}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "C64", "Projects\C64\C64.vcxproj", "{89FDC0CF-91D6-43B4-BAF4-C139D130527D}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Splash", "Splash\Splash.vcxproj", "{5ABA9326-98FF-40A9-9204-661AE0BB1F9A}"
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Splash", "Projects\Splash\Splash.vcxproj", "{5ABA9326-98FF-40A9-9204-661AE0BB1F9A}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

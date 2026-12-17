@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Imported automatically by MSBuild into every project below this folder, before the project's own settings. -->
+<Project>
+  <PropertyGroup>
+    <Handy2DRoot>$(MSBuildThisFileDirectory)</Handy2DRoot>
+    <Handy2DDependencies>$(Handy2DRoot)Dependencies\</Handy2DDependencies>
+
+    <!-- all build output goes under Build\ (git-ignored): exes and libs together, intermediates per project -->
+    <OutDir>$(Handy2DRoot)Build\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(Handy2DRoot)Build\Intermediate\$(MSBuildProjectName)\$(Platform)\$(Configuration)\</IntDir>
+
+    <!-- SDL ships its libs in lib\x86 and lib\x64 -->
+    <SDLArch Condition="'$(Platform)'=='Win32'">x86</SDLArch>
+    <SDLArch Condition="'$(Platform)'=='x64'">x64</SDLArch>
+  </PropertyGroup>
+</Project>

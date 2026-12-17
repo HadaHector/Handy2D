@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Imported automatically by MSBuild into every project below this folder, after the project's own settings. -->
+<Project>
+  <!-- Copy the SDL runtime DLLs for the current platform next to every exe that is built. -->
+  <Target Name="CopySDLRuntime" AfterTargets="Build" Condition="'$(ConfigurationType)'=='Application'">
+    <ItemGroup>
+      <!-- SDL2_image and SDL2_ttf both ship a zlib1.dll (different builds); the SDL2_image one is used -->
+      <SDLRuntime Include="$(Handy2DDependencies)SDL2-2.0.9\lib\$(SDLArch)\*.dll" />
+      <SDLRuntime Include="$(Handy2DDependencies)SDL2_image-2.0.4\lib\$(SDLArch)\*.dll" />
+      <SDLRuntime Include="$(Handy2DDependencies)SDL2_ttf-2.0.14\lib\$(SDLArch)\*.dll" Exclude="$(Handy2DDependencies)SDL2_ttf-2.0.14\lib\$(SDLArch)\zlib1.dll" />
+      <SDLRuntime Include="$(Handy2DDependencies)SDL2_mixer-2.0.4\lib\$(SDLArch)\*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(SDLRuntime)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
