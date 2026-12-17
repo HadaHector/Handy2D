@@ -64,28 +64,42 @@ private:
 template <class T>
 struct TIODataLinkType : public SIOType
 {
+	using Link = TDataLink<T>;
+
 	virtual EIOKind GetKind() const override { return EIOKind::Value; }
 
-	//a missing key keeps the member's current (default) link
-	virtual bool Read(void* pObject, const json11::Json& jJson, const CIODataDef& Def) const override
+	//a wrong json type gives the reference link
+	virtual bool ReadValue(void* pValue, const json11::Json& jValue, const void* pReference) const override
 	{
-		const json11::Json& jValue = jJson[Def.m_sName];
-		if (jValue.is_null())
-			return true;
+		Link& Value = *static_cast<Link*>(pValue);
 		if (!jValue.is_string())
+		{
+			Value = *static_cast<const Link*>(pReference);
 			return false;
-		Def.GetMember<TDataLink<T>>(pObject).SetName(jValue.string_value());
+		}
+		Value.SetName(jValue.string_value());
 		return true;
 	}
 
-	virtual void Write(const void* pObject, json11::Json::object& jJson, const CIODataDef& Def) const override
+	virtual json11::Json WriteValue(const void* pValue, const void* /*pReference*/, bool /*bSkipDefaults*/) const override
 	{
-		jJson[Def.m_sName] = json11::Json(Def.GetMember<TDataLink<T>>(pObject).GetName());
+		return json11::Json(static_cast<const Link*>(pValue)->GetName());
 	}
 
-	virtual bool Equals(const void* pObjectA, const void* pObjectB, const CIODataDef& Def) const override
+	virtual bool EqualsValue(const void* pValueA, const void* pValueB) const override
 	{
-		return Def.GetMember<TDataLink<T>>(pObjectA) == Def.GetMember<TDataLink<T>>(pObjectB);
+		return *static_cast<const Link*>(pValueA) == *static_cast<const Link*>(pValueB);
+	}
+
+	virtual void CopyValue(void* pTo, const void* pFrom) const override
+	{
+		*static_cast<Link*>(pTo) = *static_cast<const Link*>(pFrom);
+	}
+
+	virtual const void* GetDefaultValue() const override
+	{
+		static const Link Default;
+		return &Default;
 	}
 };
 

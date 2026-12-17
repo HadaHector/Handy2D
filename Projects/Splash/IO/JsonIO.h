@@ -8,6 +8,7 @@
 
 //The json handlers: how each supported C++ member type is converted to / from json.
 //The schema that uses them is in IOSchema.h, its json Read/Write in JsonIO.cpp.
+//The Object, Array and Map kinds need the schema, they are in IOKinds.h.
 
 //Value kind: a single json value <-> a single member
 namespace IOValue
@@ -48,23 +49,35 @@ struct TIOValueType : public SIOType
 {
 	virtual EIOKind GetKind() const override { return EIOKind::Value; }
 
-	//a missing key keeps the member's current (default) value, only a wrong json type is an error
-	virtual bool Read(void* pObject, const json11::Json& jJson, const CIODataDef& Def) const override
+	//a wrong json type (or an unknown enum string) gives the reference value
+	virtual bool ReadValue(void* pValue, const json11::Json& jValue, const void* pReference) const override
 	{
-		const json11::Json& jValue = jJson[Def.m_sName];
-		if (jValue.is_null())
+		T& Value = *static_cast<T*>(pValue);
+		if (IOValue::FromJson(jValue, Value))
 			return true;
-		return IOValue::FromJson(jValue, Def.GetMember<T>(pObject));
+		Value = *static_cast<const T*>(pReference);
+		return false;
 	}
 
-	virtual void Write(const void* pObject, json11::Json::object& jJson, const CIODataDef& Def) const override
+	virtual json11::Json WriteValue(const void* pValue, const void* /*pReference*/, bool /*bSkipDefaults*/) const override
 	{
-		jJson[Def.m_sName] = IOValue::ToJson(Def.GetMember<T>(pObject));
+		return IOValue::ToJson(*static_cast<const T*>(pValue));
 	}
 
-	virtual bool Equals(const void* pObjectA, const void* pObjectB, const CIODataDef& Def) const override
+	virtual bool EqualsValue(const void* pValueA, const void* pValueB) const override
 	{
-		return Def.GetMember<T>(pObjectA) == Def.GetMember<T>(pObjectB);
+		return *static_cast<const T*>(pValueA) == *static_cast<const T*>(pValueB);
+	}
+
+	virtual void CopyValue(void* pTo, const void* pFrom) const override
+	{
+		*static_cast<T*>(pTo) = *static_cast<const T*>(pFrom);
+	}
+
+	virtual const void* GetDefaultValue() const override
+	{
+		static const T Default{};
+		return &Default;
 	}
 };
 

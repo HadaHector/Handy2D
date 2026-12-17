@@ -143,8 +143,10 @@
     <ClInclude Include="Data\DataLink.h" />
     <ClInclude Include="Data\DataStore.h" />
     <ClInclude Include="IO\EnumStrings.h" />
+    <ClInclude Include="IO\IOKinds.h" />
     <ClInclude Include="IO\IOSchema.h" />
     <ClInclude Include="IO\IOSchemaStore.h" />
+    <ClInclude Include="IO\IOSprite.h" />
     <ClInclude Include="IO\IOType.h" />
     <ClInclude Include="..\..\Dependencies\json11\json11.hpp" />
     <ClInclude Include="IO\JsonIO.h" />

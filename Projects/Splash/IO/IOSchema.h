@@ -38,16 +38,23 @@ public:
 		return Schema;
 	}
 
+	//json keys starting with '$' are reserved for the system (like "$type" in data files)
 	template <class M>
 	void AddMember(const std::string& sName, size_t nOffset)
 	{
+		assert(!sName.empty() && sName[0] != '$' && "IO_MEMBER: json names can't be empty or start with '$'");
 		m_aMembers.push_back({ sName, nOffset, IOTypeOf<typename std::remove_cv<M>::type>() });
 	}
 
-	//returns false if any member had the wrong json type, the other members are still read
-	bool Read(void* pObject, const json11::Json& Object) const;
-	//bSkipDefaults: members equal to the default instance's value are not written
-	void Write(const void* pObject, json11::Json& Object, bool bSkipDefaults = true) const;
+	//Reads every member: a missing key means "same as the reference", so the result doesn't depend on what pObject held before.
+	//pReference: the object to compare to, nullptr for the default instance. (Nested objects use the matching part of the parent's reference.)
+	//returns false if the json is not an object, or any member had the wrong json type (that member gets the reference's value, the others are still read)
+	bool Read(void* pObject, const json11::Json& Object, const void* pReference = nullptr) const;
+	//bSkipDefaults: members equal to the reference's value are not written
+	void Write(const void* pObject, json11::Json& Object, bool bSkipDefaults = true, const void* pReference = nullptr) const;
+	//compares / copies the members of the schema only
+	bool Equals(const void* pObjectA, const void* pObjectB) const;
+	void Copy(void* pTo, const void* pFrom) const;
 
 	const std::string& GetName() const { return m_sName; }
 	const std::vector<CIODataDef>& GetMembers() const { return m_aMembers; }

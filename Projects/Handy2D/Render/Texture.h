@@ -42,7 +42,8 @@ public:
 	Color GetPixel(IntVec vCoord);
 	size_t GetHash() const { return m_hash; }
 	IntVec GetSize() const { return m_Size; }
-	
+	const std::string& GetFilePath() const { return m_sFilePath; }
+
 };
 
 struct STextureRef

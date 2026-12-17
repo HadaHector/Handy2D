@@ -4,6 +4,7 @@
 #include <memory>
 #include <cassert>
 #include "IOSchema.h"
+#include "IOKinds.h" //the Object, Array and Map kinds, so every member type is available where schemas are defined
 
 //All registered schemas, by name and by class.
 class CIOSchemaStore

@@ -1,8 +1,10 @@
 {
-	"name":"grass_a",
-	"spriteheight": 16,
-	"spriteslot":"ground",
-	"sprites": [
-		"resources/tiles/0001.png"
-	]	
+	"grass_a": {
+		"$type": "CAsset",
+		"spriteheight": 16,
+		"spriteslot":"ground",
+		"sprites": [
+			"resources/tiles/0001.png"
+		]	
+	}
 }

@@ -29,8 +29,7 @@ bool CSplashGame::Load()
 {
 	Time::target_fps = 120;
 
-	m_pAssetManager = new CAssetManager();
-	m_pAssetManager->LoadAssetFile("assets/tree.json");
+	CDataStore::GetInstance().LoadFile("assets/tree.json");
 
 	SDLManager::SetClearColor(0, 0, 0, 1);
 	
@@ -82,7 +81,7 @@ bool CSplashGame::Load()
 	m_pTiledMap->m_Renderer.SetCamera({ 0,0 }, 0);
 
 	m_pTiledMap->InitTestMap();
-	m_pTiledMap->SetObjectToBuild(m_pAssetManager->GetAsset("tree"));
+	m_pTiledMap->SetObjectToBuild(CDataStore::GetInstance().Get<CAsset>("tree"));
 
 	m_pGui = new CGuiLayer(IntRect(0, 0, 1024, 512));
 	SDLManager::Instance.AddLayer(m_pGui);

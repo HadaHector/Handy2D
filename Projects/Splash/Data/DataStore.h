@@ -66,15 +66,17 @@ protected:
 	std::map<std::string, T> m_mObjects;
 };
 
+//The key of an object's type in data files. Keys starting with '$' are reserved, members can't use them (see CIOSchema::AddMember).
+static const char* const g_sDataTypeKey = "$type";
+
 //The game's data: one table per registered type (see REGISTER_DATATABLE), objects by name.
 //Loaded from json files, looked up by name at runtime, and the target of links (TDataLink, DataLink.h).
 //
-//File layout: type name -> object name -> object (read with the type's schema):
+//File layout: object name -> object, the object's "$type" is its registered type name, the rest is read with the type's schema.
+//One file can hold objects of different types.
 //	{
-//		"CAsset": {
-//			"BigSlide":  { "buildprice": 500 },
-//			"SmallPool": { "buildprice": 200 }
-//		}
+//		"BigSlide":  { "$type": "CAsset", "buildprice": 500 },
+//		"SmallPool": { "$type": "CAsset", "buildprice": 200 }
 //	}
 //
 //The generation counter goes up on every load, erase and clear: links cache their lookup together with it,
@@ -84,7 +86,7 @@ class CDataStore
 public:
 	static CDataStore& GetInstance();
 
-	//Registers T as a data type under sName, the key used for it in data files. T needs a schema (REGISTER_IOSCHEMA).
+	//Registers T as a data type under sName, its "$type" in data files. T needs a schema (REGISTER_IOSCHEMA).
 	//returns false (and asserts) if the name or the class is already registered
 	template <class T>
 	bool AddTable(const std::string& sName)
@@ -101,7 +103,7 @@ public:
 	}
 
 	//Loads every object of a data file (or of already parsed json). Objects that exist already are re-read in place.
-	//Unknown type names and objects that fail to read are skipped and make it return false, the rest is still loaded.
+	//Objects without a known "$type" and objects that fail to read are skipped and make it return false, the rest is still loaded.
 	bool LoadFile(const std::string& sPath);
 	bool Load(const json11::Json& jData);
 
@@ -164,7 +166,7 @@ protected:
 	uint32_t m_nGeneration = 1; //starts at 1, so 0 can mean "never looked up" in links
 };
 
-//Registers the class as a data type of the store under its class name (the key used in data files), before main() runs.
+//Registers the class as a data type of the store under its class name (its "$type" in data files), before main() runs.
 //Put it in the class's .cpp next to REGISTER_IOSCHEMA, at namespace scope, once.
 //Works like REGISTER_IOSCHEMA: registering a class twice is a compile or linker error, and classname must be a plain identifier.
 #define REGISTER_DATATABLE( classname ) \

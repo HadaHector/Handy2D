@@ -29,20 +29,18 @@ bool CDataStore::Load(const json11::Json& jData)
 		return false;
 
 	bool bSuccess = true;
-	for (const auto& Type : jData.object_items())
+	for (const auto& Object : jData.object_items())
 	{
-		auto itTable = m_mTablesByName.find(Type.first);
-		if (itTable == m_mTablesByName.end() || !Type.second.is_object())
+		const json11::Json& jType = Object.second[g_sDataTypeKey];
+		auto itTable = jType.is_string() ? m_mTablesByName.find(jType.string_value()) : m_mTablesByName.end();
+		if (itTable == m_mTablesByName.end())
 		{
 			bSuccess = false;
 			continue;
 		}
 
-		for (const auto& Object : Type.second.object_items())
-		{
-			if (!itTable->second->ReadObject(Object.first, Object.second))
-				bSuccess = false;
-		}
+		if (!itTable->second->ReadObject(Object.first, Object.second))
+			bSuccess = false;
 	}
 
 	//new objects may have appeared: links that found nothing before have to look again
