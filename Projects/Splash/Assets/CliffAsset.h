@@ -18,8 +18,21 @@ struct SCliffSide
 	Sprite m_pUpperRight; //open at the right end, the bottom edge slopes up to the left
 };
 
-//The look of the cliffs: the walls drawn where a tile is higher than its neighbour.
-//Only the two sides facing the viewer are visible.
+//A thin line along one of the two back edges of a tile, so raised land stands out from the ground behind it.
+//The images are 64x32 and start one pixel above the images of the tile.
+struct SCliffTrim
+{
+	using Sprite = std::shared_ptr<CImageSprite>;
+
+	void DefineSchema( CIOSchema& Schema );
+
+	Sprite m_pLevel;   //both ends at the same height
+	Sprite m_pLeftUp;  //the left end is higher
+	Sprite m_pRightUp; //the right end is higher
+};
+
+//The look of the cliffs, drawn where a tile is higher than its neighbour:
+//walls on the two sides facing the viewer, and trims on the two sides facing away.
 class CCliffAsset
 {
 public:
@@ -27,6 +40,9 @@ public:
 
 	const SCliffSide& GetLeft() const { return m_Left; }
 	const SCliffSide& GetRight() const { return m_Right; }
+	const SCliffTrim& GetTrimLeft() const { return m_TrimLeft; }
+	const SCliffTrim& GetTrimRight() const { return m_TrimRight; }
 private:
 	SCliffSide m_Left, m_Right;
+	SCliffTrim m_TrimLeft, m_TrimRight;
 };

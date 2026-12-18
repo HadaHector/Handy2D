@@ -51,6 +51,13 @@ bool CSplashGame::Load()
 	{
 		const std::string sName = "selector_quarter" + std::to_string(i);
 		CTexture::LoadTexture("resources/" + sName + ".png", sName, true);
+
+		//the corners have 9 shapes: both edges can go down, level or up (0-2), see CTiledMap::UpdateSelector
+		for (int nShape = 0; nShape < 9; ++nShape)
+		{
+			const std::string sCorner = std::to_string(i) + "_" + std::to_string(nShape / 3) + std::to_string(nShape % 3);
+			CTexture::LoadTexture("resources/selector_corner/" + sCorner + ".png", "selector_corner" + sCorner, true);
+		}
 	}
 
 	/*

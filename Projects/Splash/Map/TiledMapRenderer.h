@@ -84,7 +84,7 @@ public:
 	STileSpriteData& GetTileData(IntVec vPos);
 
 	IntVec GetSelectorPos() const { return m_vSelectorPos; }
-	void SetSelector(IntVec vTile, SSpriteData Sprite); //draws the sprite on the ground of the tile, replaces the previous selector
+	void AddSelector(IntVec vTile, SSpriteData Sprite); //draws the sprite on the ground of the tile, all selector sprites have to be on the same tile
 	void ClearSelector();
 
 	IntVec GetTileUnderCursor() const { return m_vTileUnderCursor; } //the tile of the topmost sprite at the mouse, {-1,-1}: none
@@ -154,6 +154,10 @@ public:
 	STerrainHit GetTerrainHit(IntVec vScreenPos) const;
 
 	void InitTestMap();
+	//Moves one corner of a tile up (nDirection 1) or down (-1) by one level. Corners next to each other can only be one level apart,
+	//so the others are pulled along when needed. The neighbour tiles don't change.
+	void MoveCorner(IntVec vPos, int nCorner, int nDirection);
+
 	void UpdateTerrainSprites(IntVec vPos);
 	void UpdateTerrainSprites(IntRect vArea);
 	void Update();
@@ -167,7 +171,14 @@ public:
 private:
 	//the sprite of a tile look that fits the shape of the tile, no sprites in it if there is none
 	SSpriteData GetGroundSprite(const CTileAsset& Asset, const STileData& Data) const;
-	void UpdateSelector(IntVec vTile, int nCorner); //tile {-1,-1}: no selector, corner -1: the whole tile, 0-3: only that quarter
+
+	enum ESelector
+	{
+		Selector_Tile,    //the outline of the tile
+		Selector_Corner,  //the outline of the tile, with one corner highlighted
+		Selector_Quarter, //one quarter of the tile
+	};
+	void UpdateSelector(IntVec vTile, ESelector eType, int nCorner); //tile {-1,-1}: no selector
 
 	IntVec m_vSize;
 	std::vector<STileData> m_aTiles;

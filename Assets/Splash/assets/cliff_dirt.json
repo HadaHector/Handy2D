@@ -14,6 +14,16 @@
 			"lowerright": "resources/wall_right_lower_r.png",
 			"upperleft": "resources/wall_right_upper_l.png",
 			"upperright": "resources/wall_right_upper_r.png"
+		},
+		"trimleft": {
+			"level": "resources/trim_left_level.png",
+			"leftup": "resources/trim_left_leftup.png",
+			"rightup": "resources/trim_left_rightup.png"
+		},
+		"trimright": {
+			"level": "resources/trim_right_level.png",
+			"leftup": "resources/trim_right_leftup.png",
+			"rightup": "resources/trim_right_rightup.png"
 		}
 	}
 }
