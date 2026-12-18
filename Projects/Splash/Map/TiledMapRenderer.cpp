@@ -3,6 +3,7 @@
 #include <cassert>
 #include "SplashGame.h"
 #include "Assets/Asset.h"
+#include "Assets/TileAsset.h"
 
 namespace
 {
@@ -286,12 +287,19 @@ void CTiledMap::InitTestMap()
 
 	IntVec vMapSize = { 20,20 };
 	SetSize(vMapSize);
+	m_aTileTypes = { TDataLink<CTileAsset>("grass"), TDataLink<CTileAsset>("sand") };
 
 	for (int y = 0; y < vMapSize.y; ++y)
 	{
 		for (int x = 0; x < vMapSize.x; ++x)
 		{
 			STileData& Tile = GetTileData({ x,y });
+
+			//a patch of sand around the hollow
+			if (x >= 1 && x <= 7 && y >= 1 && y <= 7)
+			{
+				Tile.m_nTileType = 1;
+			}
 
 			int nHeight = 3;
 			if (x <= 4 && x>=2 && y >= 2 && y<= 4)
@@ -467,73 +475,42 @@ void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 	}
 
 
-	static std::vector<STextureRef> aFlatTex = { CTexture::GetTexture("tiles/0001") };
-	static std::vector<STextureRef> aOneDownTex = { 
-		CTexture::GetTexture("tiles/0003"),
-		CTexture::GetTexture("tiles/0004"),
-		CTexture::GetTexture("tiles/0005"),
-		CTexture::GetTexture("tiles/0002") };
-	static std::vector<STextureRef> aOneDownOneUpTex = {
-		CTexture::GetTexture("tiles/0013"),
-		CTexture::GetTexture("tiles/0010"),
-		CTexture::GetTexture("tiles/0011"),
-		CTexture::GetTexture("tiles/0012") };
-	static std::vector<STextureRef> aOneUpTex = {
-		CTexture::GetTexture("tiles/0007"),
-		CTexture::GetTexture("tiles/0008"),
-		CTexture::GetTexture("tiles/0009"),
-		CTexture::GetTexture("tiles/0006") };
-	static std::vector<STextureRef> aSlideTex = {
-		CTexture::GetTexture("tiles/0015"),
-		CTexture::GetTexture("tiles/0016"),
-		CTexture::GetTexture("tiles/0017"),
-		CTexture::GetTexture("tiles/0014") };
-	static std::vector<STextureRef> aValleyTex = {
-		CTexture::GetTexture("tiles/0018"),
-		CTexture::GetTexture("tiles/0019") };
+	assert(Data.m_nTileType < m_aTileTypes.size() && "UpdateTerrainSprites: tile type is not in the map's list");
+	if (Data.m_nTileType >= m_aTileTypes.size()) return;
+	const CTileAsset* pTile = m_aTileTypes[Data.m_nTileType].Get();
+	if (!pTile) return;
 
-	std::vector<STextureRef>* pTextures = nullptr;
+	const CTileAsset::SpriteList* pSprites = nullptr;
 	int nRot = 0;
 	
 	switch (flags)
 	{
-	case 0b00000000: pTextures = &aFlatTex; nRot = 0; break;
-	case 0b00001000: pTextures = &aOneUpTex; nRot = 0; break;
-	case 0b00000100: pTextures = &aOneUpTex; nRot = 1; break;
-	case 0b00000010: pTextures = &aOneUpTex; nRot = 2; break;
-	case 0b00000001: pTextures = &aOneUpTex; nRot = 3; break;
-	case 0b00001100: pTextures = &aSlideTex; nRot = 0; break;
-	case 0b00000110: pTextures = &aSlideTex; nRot = 1; break;
-	case 0b00000011: pTextures = &aSlideTex; nRot = 2; break;
-	case 0b00001001: pTextures = &aSlideTex; nRot = 3; break;
-	case 0b00001010: pTextures = &aValleyTex; nRot = 0; break;
-	case 0b00000101: pTextures = &aValleyTex; nRot = 1; break;
-	case 0b10000000: pTextures = &aOneDownTex; nRot = 0; break;
-	case 0b01000000: pTextures = &aOneDownTex; nRot = 1; break;
-	case 0b00100000: pTextures = &aOneDownTex; nRot = 2; break;
-	case 0b00010000: pTextures = &aOneDownTex; nRot = 3; break;
-	case 0b10000010: pTextures = &aOneDownOneUpTex; nRot = 0; break;
-	case 0b01000001: pTextures = &aOneDownOneUpTex; nRot = 1; break;
-	case 0b00101000: pTextures = &aOneDownOneUpTex; nRot = 2; break;
-	case 0b00010100: pTextures = &aOneDownOneUpTex; nRot = 3; break;
+	case 0b00000000: pSprites = &pTile->GetFlat(); nRot = 0; break;
+	case 0b00001000: pSprites = &pTile->GetOneUp(); nRot = 0; break;
+	case 0b00000100: pSprites = &pTile->GetOneUp(); nRot = 1; break;
+	case 0b00000010: pSprites = &pTile->GetOneUp(); nRot = 2; break;
+	case 0b00000001: pSprites = &pTile->GetOneUp(); nRot = 3; break;
+	case 0b00001100: pSprites = &pTile->GetSlope(); nRot = 0; break;
+	case 0b00000110: pSprites = &pTile->GetSlope(); nRot = 1; break;
+	case 0b00000011: pSprites = &pTile->GetSlope(); nRot = 2; break;
+	case 0b00001001: pSprites = &pTile->GetSlope(); nRot = 3; break;
+	case 0b00001010: pSprites = &pTile->GetValley(); nRot = 0; break;
+	case 0b00000101: pSprites = &pTile->GetValley(); nRot = 1; break;
+	case 0b10000000: pSprites = &pTile->GetOneDown(); nRot = 0; break;
+	case 0b01000000: pSprites = &pTile->GetOneDown(); nRot = 1; break;
+	case 0b00100000: pSprites = &pTile->GetOneDown(); nRot = 2; break;
+	case 0b00010000: pSprites = &pTile->GetOneDown(); nRot = 3; break;
+	case 0b10000010: pSprites = &pTile->GetOneUpOneDown(); nRot = 0; break;
+	case 0b01000001: pSprites = &pTile->GetOneUpOneDown(); nRot = 1; break;
+	case 0b00101000: pSprites = &pTile->GetOneUpOneDown(); nRot = 2; break;
+	case 0b00010100: pSprites = &pTile->GetOneUpOneDown(); nRot = 3; break;
 	}
 
 	SpriteData.m_aSprites[STileSpriteData::Ground].clear();
-	if (pTextures)
+	if (pSprites)
 	{
-		std::vector<std::shared_ptr<CImageSprite>> aSprites;
-		for (unsigned int i = 0; i < pTextures->size(); ++i)
-		{
-			std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
-			pSprite->SetTexture((*pTextures)[i]);
-			pSprite->SetSize({ 64,64 });
-			aSprites.push_back(pSprite);
-		}
-		SpriteData.m_aSprites[STileSpriteData::Ground].push_back({ aSprites, Data.m_nHeigth * 16 + 16, nRot });
-
+		SpriteData.m_aSprites[STileSpriteData::Ground].push_back({ *pSprites, Data.m_nHeigth * 16 + 16, nRot });
 	}
-	
-
 
 	//a cliff
 

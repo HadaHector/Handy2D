@@ -2,8 +2,10 @@
 #include "Handy2D.h"
 #include <array>
 #include "IO/EnumStrings.h"
+#include "Data/DataLink.h"
 
 class CAsset;
+class CTileAsset;
 
 
 struct SSpriteData
@@ -104,6 +106,7 @@ struct STileData
 {
 	int m_nHeigth;
 	int m_aHeights[4];
+	uint8_t m_nTileType = 0; //index into CTiledMap::m_aTileTypes
 };
 
 enum EInteractionMode
@@ -141,6 +144,8 @@ public:
 private:
 	IntVec m_vSize;
 	std::vector<STileData> m_aTiles;
+	//the ground types used on this map, the tiles refer to them by index (STileData::m_nTileType)
+	std::vector<TDataLink<CTileAsset>> m_aTileTypes;
 	const CAsset* m_pAssetToBuild;
 	EInteractionMode m_eMode = EInteraction_Select;
 };

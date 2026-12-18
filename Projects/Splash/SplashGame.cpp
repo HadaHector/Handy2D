@@ -30,6 +30,8 @@ bool CSplashGame::Load()
 	Time::target_fps = 120;
 
 	CDataStore::GetInstance().LoadFile("assets/tree.json");
+	CDataStore::GetInstance().LoadFile("assets/grass.json");
+	CDataStore::GetInstance().LoadFile("assets/sand.json");
 
 	SDLManager::SetClearColor(0, 0, 0, 1);
 	
@@ -46,25 +48,6 @@ bool CSplashGame::Load()
 
 	CTexture::LoadTexture("resources/selector.png", "selector", true);
 
-	CTexture::LoadTexture("resources/tiles/0001.png", "tiles/0001", true);
-	CTexture::LoadTexture("resources/tiles/0002.png", "tiles/0002", true);
-	CTexture::LoadTexture("resources/tiles/0003.png", "tiles/0003", true);
-	CTexture::LoadTexture("resources/tiles/0004.png", "tiles/0004", true);
-	CTexture::LoadTexture("resources/tiles/0005.png", "tiles/0005", true);
-	CTexture::LoadTexture("resources/tiles/0006.png", "tiles/0006", true);
-	CTexture::LoadTexture("resources/tiles/0007.png", "tiles/0007", true);
-	CTexture::LoadTexture("resources/tiles/0008.png", "tiles/0008", true);
-	CTexture::LoadTexture("resources/tiles/0009.png", "tiles/0009", true);
-	CTexture::LoadTexture("resources/tiles/0010.png", "tiles/0010", true);
-	CTexture::LoadTexture("resources/tiles/0011.png", "tiles/0011", true);
-	CTexture::LoadTexture("resources/tiles/0012.png", "tiles/0012", true);
-	CTexture::LoadTexture("resources/tiles/0013.png", "tiles/0013", true);
-	CTexture::LoadTexture("resources/tiles/0014.png", "tiles/0014", true);
-	CTexture::LoadTexture("resources/tiles/0015.png", "tiles/0015", true);
-	CTexture::LoadTexture("resources/tiles/0016.png", "tiles/0016", true);
-	CTexture::LoadTexture("resources/tiles/0017.png", "tiles/0017", true);
-	CTexture::LoadTexture("resources/tiles/0018.png", "tiles/0018", true);
-	CTexture::LoadTexture("resources/tiles/0019.png", "tiles/0019", true);
 	/*
 	for (int i = 1; i <= 19; ++i)
 	{
