@@ -60,6 +60,11 @@ bool CSplashGame::Load()
 		}
 	}
 
+	for (const char* sWater : { "full", "half0", "half1", "half2", "half3" })
+	{
+		CTexture::LoadTexture(std::string("resources/water/") + sWater + ".png", std::string("water_") + sWater, true);
+	}
+
 	/*
 	for (int i = 1; i <= 19; ++i)
 	{
@@ -129,6 +134,30 @@ bool CSplashGame::Load()
 		pBushButton->SetSize({ 32,32 });
 		pBushButton->SetPosition({ 96,0 });
 		m_pGui->GetRootElement()->AddChild(pBushButton);
+	}
+
+	{
+		std::shared_ptr<CGuiImage> pWaterUpButton = PNEW(CGuiImage);
+		pWaterUpButton->SetImage("resources/gui/water_move_up.png");
+		pWaterUpButton->AddClickEventListener([&](SClickEvent& Event) {
+			m_pTiledMap->SetInteractionMode(EInteraction_WaterUp);
+			Event.m_bPropagation = false;
+		});
+		pWaterUpButton->SetSize({ 32,32 });
+		pWaterUpButton->SetPosition({ 128,0 });
+		m_pGui->GetRootElement()->AddChild(pWaterUpButton);
+	}
+
+	{
+		std::shared_ptr<CGuiImage> pWaterDownButton = PNEW(CGuiImage);
+		pWaterDownButton->SetImage("resources/gui/water_move_down.png");
+		pWaterDownButton->AddClickEventListener([&](SClickEvent& Event) {
+			m_pTiledMap->SetInteractionMode(EInteraction_WaterDown);
+			Event.m_bPropagation = false;
+		});
+		pWaterDownButton->SetSize({ 32,32 });
+		pWaterDownButton->SetPosition({ 160,0 });
+		m_pGui->GetRootElement()->AddChild(pWaterDownButton);
 	}
 
 	return true;

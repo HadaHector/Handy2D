@@ -12,10 +12,10 @@ namespace
 {
 	std::vector<STileSpriteData::ETileSpriteSlot> g_aSlotRenderOrder[4] =
 	{
-		{ STileSpriteData::Cliff3, STileSpriteData::Cliff0, STileSpriteData::Cliff2, STileSpriteData::Cliff1, STileSpriteData::Ground, STileSpriteData::Side3, STileSpriteData::Side0, STileSpriteData::SmallObject0, STileSpriteData::SmallObject3, STileSpriteData::Object, STileSpriteData::SmallObject1, STileSpriteData::SmallObject2, STileSpriteData::Side2, STileSpriteData::Side1 },
-		{ STileSpriteData::Cliff2, STileSpriteData::Cliff3, STileSpriteData::Cliff1, STileSpriteData::Cliff0, STileSpriteData::Ground, STileSpriteData::Side2, STileSpriteData::Side3, STileSpriteData::SmallObject3, STileSpriteData::SmallObject2, STileSpriteData::Object, STileSpriteData::SmallObject0, STileSpriteData::SmallObject1, STileSpriteData::Side1, STileSpriteData::Side0 },
-		{ STileSpriteData::Cliff1, STileSpriteData::Cliff2, STileSpriteData::Cliff0, STileSpriteData::Cliff3, STileSpriteData::Ground, STileSpriteData::Side1, STileSpriteData::Side2, STileSpriteData::SmallObject2, STileSpriteData::SmallObject1, STileSpriteData::Object, STileSpriteData::SmallObject3, STileSpriteData::SmallObject0, STileSpriteData::Side0, STileSpriteData::Side3 },
-		{ STileSpriteData::Cliff0, STileSpriteData::Cliff1, STileSpriteData::Cliff3, STileSpriteData::Cliff2, STileSpriteData::Ground, STileSpriteData::Side0, STileSpriteData::Side1, STileSpriteData::SmallObject1, STileSpriteData::SmallObject0, STileSpriteData::Object, STileSpriteData::SmallObject2, STileSpriteData::SmallObject3, STileSpriteData::Side3, STileSpriteData::Side2 }
+		{ STileSpriteData::Cliff3, STileSpriteData::Cliff0, STileSpriteData::Cliff2, STileSpriteData::Cliff1, STileSpriteData::Ground, STileSpriteData::Water, STileSpriteData::Side3, STileSpriteData::Side0, STileSpriteData::SmallObject0, STileSpriteData::SmallObject3, STileSpriteData::Object, STileSpriteData::SmallObject1, STileSpriteData::SmallObject2, STileSpriteData::Side2, STileSpriteData::Side1 },
+		{ STileSpriteData::Cliff2, STileSpriteData::Cliff3, STileSpriteData::Cliff1, STileSpriteData::Cliff0, STileSpriteData::Ground, STileSpriteData::Water, STileSpriteData::Side2, STileSpriteData::Side3, STileSpriteData::SmallObject3, STileSpriteData::SmallObject2, STileSpriteData::Object, STileSpriteData::SmallObject0, STileSpriteData::SmallObject1, STileSpriteData::Side1, STileSpriteData::Side0 },
+		{ STileSpriteData::Cliff1, STileSpriteData::Cliff2, STileSpriteData::Cliff0, STileSpriteData::Cliff3, STileSpriteData::Ground, STileSpriteData::Water, STileSpriteData::Side1, STileSpriteData::Side2, STileSpriteData::SmallObject2, STileSpriteData::SmallObject1, STileSpriteData::Object, STileSpriteData::SmallObject3, STileSpriteData::SmallObject0, STileSpriteData::Side0, STileSpriteData::Side3 },
+		{ STileSpriteData::Cliff0, STileSpriteData::Cliff1, STileSpriteData::Cliff3, STileSpriteData::Cliff2, STileSpriteData::Ground, STileSpriteData::Water, STileSpriteData::Side0, STileSpriteData::Side1, STileSpriteData::SmallObject1, STileSpriteData::SmallObject0, STileSpriteData::Object, STileSpriteData::SmallObject2, STileSpriteData::SmallObject3, STileSpriteData::Side3, STileSpriteData::Side2 }
 	};
 }
 
@@ -227,20 +227,23 @@ void CTiledMapRenderer::ClearSelector()
 {
 	if (m_vSelectorPos != IntVec(-1, -1))
 	{
-		std::vector<SSpriteData>& aGround = GetTileData(m_vSelectorPos).m_aSprites[STileSpriteData::Ground];
-		while (!aGround.empty() && aGround.back().m_sData == "selector")
+		for (STileSpriteData::ETileSpriteSlot eSlot : { STileSpriteData::Ground, STileSpriteData::Water })
 		{
-			aGround.pop_back();
+			std::vector<SSpriteData>& aSprites = GetTileData(m_vSelectorPos).m_aSprites[eSlot];
+			while (!aSprites.empty() && aSprites.back().m_sData == "selector")
+			{
+				aSprites.pop_back();
+			}
 		}
 	}
 	m_vSelectorPos = { -1,-1 };
 }
 
-void CTiledMapRenderer::AddSelector(IntVec vTile, SSpriteData Sprite)
+void CTiledMapRenderer::AddSelector(IntVec vTile, SSpriteData Sprite, STileSpriteData::ETileSpriteSlot eSlot)
 {
 	assert(m_vSelectorPos == IntVec(-1, -1) || m_vSelectorPos == vTile);
 	Sprite.m_sData = "selector";
-	GetTileData(vTile).m_aSprites[STileSpriteData::Ground].push_back(Sprite);
+	GetTileData(vTile).m_aSprites[eSlot].push_back(Sprite);
 	m_vSelectorPos = vTile;
 }
 
@@ -330,6 +333,7 @@ void CTiledMap::InitTestMap()
 			if (x <= 4 && x>=2 && y >= 2 && y<= 4)
 			{
 				Tile.m_nHeigth = 2;
+				Tile.m_nWaterHeight = nHeight; //a lake in the hollow
 				Tile.m_aHeights[0] = nHeight;
 				Tile.m_aHeights[1] = nHeight;
 				Tile.m_aHeights[2] = nHeight;
@@ -490,7 +494,7 @@ int CTiledMap::GetQuarterHeight(IntVec vPos, int nCorner)
 	return nOwn * 12 + nOpposite * 4;
 }
 
-STerrainHit CTiledMap::GetTerrainHit(IntVec vScreenPos) const
+STerrainHit CTiledMap::GetTerrainHit(IntVec vScreenPos, bool bWater) const
 {
 	const int nRotation = m_Renderer.GetRotation();
 	const IntVec vOrigin = m_Renderer.GetTileRenderPos({ 0,0 });
@@ -531,7 +535,8 @@ STerrainHit CTiledMap::GetTerrainHit(IntVec vScreenPos) const
 		const IntVec vTile = ViewToTile(a, b);
 		if (!IsOnMap(vTile)) continue;
 
-		const int* aHeights = m_aTiles[vTile.y * m_vSize.x + vTile.x].m_aHeights;
+		const STileData& Data = m_aTiles[vTile.y * m_vSize.x + vTile.x];
+		const int* aHeights = Data.m_aHeights;
 		const int nTileY = vOrigin.y + nDepth * 16;
 
 		//screen y of the corners
@@ -548,6 +553,24 @@ STerrainHit CTiledMap::GetTerrainHit(IntVec vScreenPos) const
 
 		STerrainHit Hit;
 		Hit.m_vTile = vTile;
+
+		//the water is over the ground of its tile
+		const int nWaterShape = bWater ? GetWaterShape(Data) : Water_Dry;
+		if (nWaterShape != Water_Dry)
+		{
+			const int nMiddleY = nTileY + 16 - Data.m_nWaterHeight * 16;
+			const double fWaterTop = bLeftHalf ? Line(nMiddleY, nMiddleY - 16) : Line(nMiddleY - 16, nMiddleY);
+			const double fWaterBottom = bLeftHalf ? Line(nMiddleY, nMiddleY + 16) : Line(nMiddleY + 16, nMiddleY);
+			const bool bWetHalf = nWaterShape == Water_Full
+				|| (nWaterShape == nBack && vScreenPos.y < nMiddleY)
+				|| (nWaterShape == nFront && vScreenPos.y >= nMiddleY)
+				|| (nWaterShape == nLeft && bLeftHalf)
+				|| (nWaterShape == nRight && !bLeftHalf);
+			if (bWetHalf && vScreenPos.y >= std::floor(fWaterTop) && vScreenPos.y < std::floor(fWaterBottom))
+			{
+				return Hit;
+			}
+		}
 
 		//the ground, the edges are rounded like in the tile masks
 		if (vScreenPos.y >= std::floor(fTop) && vScreenPos.y < std::floor(fBottom))
@@ -682,7 +705,17 @@ void CTiledMap::UpdateSelector(IntVec vTile, ESelector eType, int nCorner)
 
 	const STileData& Data = GetTileData(vTile);
 
-	if (eType == Selector_Tile || eType == Selector_Corner)
+	if (eType == Selector_Water && GetWaterShape(Data) != Water_Dry)
+	{
+		const CTileAsset* pSelector = m_SelectorType.Get();
+		if (!pSelector) return;
+		SSpriteData Sprite(pSelector->GetFlat(), Data.m_nWaterHeight * 16 + 16);
+		Sprite.m_Color = BrightColor;
+		m_Renderer.AddSelector(vTile, Sprite, STileSpriteData::Water);
+		return;
+	}
+
+	if (eType != Selector_Quarter)
 	{
 		const CTileAsset* pSelector = m_SelectorType.Get();
 		if (!pSelector) return;
@@ -692,7 +725,7 @@ void CTiledMap::UpdateSelector(IntVec vTile, ESelector eType, int nCorner)
 			Sprite.m_Color = eType == Selector_Corner ? DarkColor : BrightColor;
 			m_Renderer.AddSelector(vTile, Sprite);
 		}
-		if (eType == Selector_Tile) return;
+		if (eType != Selector_Corner) return;
 	}
 
 	std::string sName, sShape;
@@ -731,6 +764,136 @@ void CTiledMap::UpdateSelector(IntVec vTile, ESelector eType, int nCorner)
 	m_Renderer.AddSelector(vTile, Sprite);
 }
 
+int CTiledMap::GetWaterShape(const STileData& Data) const
+{
+	const int* aHeights = Data.m_aHeights;
+
+	//The shore is always on the edges or on the fold of the tile, so both halves are completely wet or dry.
+	//Same folding as in GetTerrainHit: the two halves are at corners 0 and 2, or at 1 and 3
+	const bool bFold13 = aHeights[1] == aHeights[3] && (aHeights[0] != aHeights[2] || aHeights[1] <= aHeights[0]);
+	const int nFirst = bFold13 ? 0 : 1;
+	const int nSecond = nFirst + 2;
+
+	//a half is wet if any of its corners is below the water
+	auto IsWet = [&](int nCorner)
+	{
+		return aHeights[nCorner] < Data.m_nWaterHeight
+			|| aHeights[(nCorner + 1) % 4] < Data.m_nWaterHeight
+			|| aHeights[(nCorner + 3) % 4] < Data.m_nWaterHeight;
+	};
+	const bool bFirst = IsWet(nFirst);
+	const bool bSecond = IsWet(nSecond);
+	if (bFirst && bSecond) return Water_Full;
+	return bFirst ? nFirst : bSecond ? nSecond : Water_Dry;
+}
+
+void CTiledMap::MoveWater(IntVec vPos, int nDirection)
+{
+	const STileData& Start = GetTileData(vPos);
+	const bool bStartWet = GetWaterShape(Start) != Water_Dry;
+	if (!bStartWet && nDirection < 0) return;
+
+	const int nOldLevel = bStartWet ? Start.m_nWaterHeight : 0;
+	const int nNewLevel = bStartWet ? nOldLevel + nDirection : *std::min_element(Start.m_aHeights, Start.m_aHeights + 4) + 1;
+	const int nFillLevel = (std::max)(nOldLevel, nNewLevel); //going down, the water is collected at its old level
+
+	//flood fill from the start, first only collecting the tiles
+	std::vector<bool> aVisited(m_aTiles.size(), false);
+	std::vector<IntVec> aFound = { vPos };
+	aVisited[vPos.y * m_vSize.x + vPos.x] = true;
+
+	for (size_t n = 0; n < aFound.size(); ++n)
+	{
+		const IntVec vTile = aFound[n];
+		const STileData& Data = GetTileData(vTile);
+
+		//land that was raised out of this water: it keeps the level for the case when it is lowered again, but the water can't cross it
+		auto IsIsland = [&](const STileData& Tile)
+		{
+			return nOldLevel > 0 && Tile.m_nWaterHeight == nOldLevel
+				&& *std::min_element(Tile.m_aHeights, Tile.m_aHeights + 4) >= nFillLevel;
+		};
+		const bool bFromIsland = IsIsland(Data);
+
+		for (int i = 0; i < 4; ++i)
+		{
+			static const IntVec s_aDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } }; //same sides as the cliffs
+			const IntVec vNeighbour = { vTile.x + s_aDirections[i].x, vTile.y + s_aDirections[i].y };
+			if (vNeighbour.x < 0 || vNeighbour.x >= m_vSize.x || vNeighbour.y < 0 || vNeighbour.y >= m_vSize.y) continue;
+			const int nIndex = vNeighbour.y * m_vSize.x + vNeighbour.x;
+			if (aVisited[nIndex]) continue;
+
+			const STileData& Neighbour = m_aTiles[nIndex];
+			bool bReached = IsIsland(Neighbour);
+			if (!bReached && !bFromIsland)
+			{
+				//the water gets through if the edge is below it on both tiles
+				const bool bOpen = (std::min)(Data.m_aHeights[i], Data.m_aHeights[(i + 1) % 4]) < nFillLevel
+					&& (std::min)(Neighbour.m_aHeights[(i + 3) % 4], Neighbour.m_aHeights[(i + 2) % 4]) < nFillLevel;
+
+				//up: everything but a higher water, down: only the same water
+				const bool bSameWater = nDirection > 0
+					? GetWaterShape(Neighbour) == Water_Dry || Neighbour.m_nWaterHeight <= nFillLevel
+					: Neighbour.m_nWaterHeight == nOldLevel;
+				bReached = bOpen && bSameWater;
+			}
+			if (bReached)
+			{
+				aVisited[nIndex] = true;
+				aFound.push_back(vNeighbour);
+			}
+		}
+	}
+
+	for (const IntVec& vTile : aFound)
+	{
+		STileData& Data = GetTileData(vTile);
+		Data.m_nWaterHeight = nNewLevel;
+		if (nDirection < 0 && GetWaterShape(Data) == Water_Dry)
+		{
+			Data.m_nWaterHeight = 0;
+		}
+		UpdateWaterSprites(vTile);
+	}
+}
+
+void CTiledMap::UpdateWaterSprites(IntVec vPos)
+{
+	std::vector<SSpriteData>& aWater = m_Renderer.GetTileData(vPos).m_aSprites[STileSpriteData::Water];
+	aWater.clear();
+
+	const STileData& Data = GetTileData(vPos);
+	const int nShape = GetWaterShape(Data);
+	if (nShape == Water_Dry) return;
+
+	auto MakeSprite = [](const std::string& sTexture)
+	{
+		std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
+		pSprite->SetTexture(CTexture::GetTexture(sTexture));
+		pSprite->SetSize({ 64,64 });
+		return pSprite;
+	};
+
+	SSpriteData Sprite;
+	Sprite.m_nHeight = Data.m_nWaterHeight * 16 + 16;
+	Sprite.m_nRotation = 0;
+	Sprite.m_Color = { 70,140,210,160 }; //the images are white
+	if (nShape == Water_Full)
+	{
+		Sprite.m_aSprites.push_back(MakeSprite("water_full"));
+	}
+	else
+	{
+		//the halves are the back, right, front and left one on the screen, so the corner is simply their rotation
+		for (int i = 0; i < 4; ++i)
+		{
+			Sprite.m_aSprites.push_back(MakeSprite("water_half" + std::to_string(i)));
+		}
+		Sprite.m_nRotation = nShape;
+	}
+	aWater.push_back(Sprite);
+}
+
 void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 {
 	STileData& Data = GetTileData(vPos);
@@ -749,6 +912,8 @@ void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 	{
 		SpriteData.m_aSprites[STileSpriteData::Ground].push_back(Ground);
 	}
+
+	UpdateWaterSprites(vPos);
 
 	//a cliff
 
@@ -853,19 +1018,20 @@ void CTiledMap::Update()
 	//the terrain tools and small objects aim at the ground itself, whatever is standing in front of it
 	const bool bTerrainTool = m_eMode == EInteraction_TerrainUp || m_eMode == EInteraction_TerrainDown;
 	const bool bSmallObject = m_eMode == EInteraction_ObjectBuild && m_pAssetToBuild && m_pAssetToBuild->GetSpriteSlot() == STileSpriteData::SmallObject0;
+	const bool bWaterTool = m_eMode == EInteraction_WaterUp || m_eMode == EInteraction_WaterDown;
 	STerrainHit Hit;
-	if (bTerrainTool || bSmallObject)
+	if (bTerrainTool || bSmallObject || bWaterTool)
 	{
 		if (!CSplashGame::GetInstance()->IsCursorAboveGui())
 		{
-			Hit = GetTerrainHit(Input::GetMousePos());
+			Hit = GetTerrainHit(Input::GetMousePos(), bWaterTool);
 		}
 	}
 	else
 	{
 		Hit.m_vTile = m_Renderer.GetTileUnderCursor();
 	}
-	UpdateSelector(Hit.m_vTile, bTerrainTool ? Selector_Corner : bSmallObject ? Selector_Quarter : Selector_Tile, Hit.m_nCorner);
+	UpdateSelector(Hit.m_vTile, bTerrainTool ? Selector_Corner : bSmallObject ? Selector_Quarter : bWaterTool ? Selector_Water : Selector_Tile, Hit.m_nCorner);
 
 	if (Input::GetKey(MOUSE_LEFT).pressed)
 	{
@@ -883,6 +1049,10 @@ void CTiledMap::Update()
 			{
 				MoveCorner(Hit.m_vTile, Hit.m_nCorner, -1);
 			}
+			if (bWaterTool)
+			{
+				MoveWater(Hit.m_vTile, m_eMode == EInteraction_WaterUp ? 1 : -1);
+			}
 		}
 	}
 }
@@ -891,6 +1061,8 @@ void CTiledMap::MoveCorner(IntVec vPos, int nCorner, int nDirection)
 {
 	STileData& Data = GetTileData(vPos);
 	int* aHeights = Data.m_aHeights;
+
+	if (nDirection < 0 && aHeights[nCorner] <= 0) return;
 
 	aHeights[nCorner] += nDirection;
 

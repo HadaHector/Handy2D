@@ -49,6 +49,7 @@ struct STileSpriteData
 		Cliff1,
 		Cliff2,
 		Cliff3,
+		Water,
 		LAST
 	};
 	std::array<std::vector<SSpriteData>, (int)ETileSpriteSlot::LAST> m_aSprites;
@@ -84,7 +85,8 @@ public:
 	STileSpriteData& GetTileData(IntVec vPos);
 
 	IntVec GetSelectorPos() const { return m_vSelectorPos; }
-	void AddSelector(IntVec vTile, SSpriteData Sprite); //draws the sprite on the ground of the tile, all selector sprites have to be on the same tile
+	//draws the sprite on the tile, over everything in the slot (Ground or Water). All selector sprites have to be on the same tile
+	void AddSelector(IntVec vTile, SSpriteData Sprite, STileSpriteData::ETileSpriteSlot eSlot = STileSpriteData::Ground);
 	void ClearSelector();
 
 	IntVec GetTileUnderCursor() const { return m_vTileUnderCursor; } //the tile of the topmost sprite at the mouse, {-1,-1}: none
@@ -116,6 +118,7 @@ struct STileData
 	int m_nHeigth;
 	int m_aHeights[4];
 	uint8_t m_nTileType = 0; //index into CTiledMap::m_aTileTypes
+	int m_nWaterHeight = 0; //level of the water, the parts of the tile below it are under water. 0: no water
 };
 
 //the terrain under a point of the screen
@@ -130,6 +133,8 @@ enum EInteractionMode
 	EInteraction_Select,
 	EInteraction_TerrainUp,
 	EInteraction_TerrainDown,
+	EInteraction_WaterUp,
+	EInteraction_WaterDown,
 	EInteraction_ObjectBuild
 };
 
@@ -151,14 +156,20 @@ public:
 
 	//Finds the terrain at a screen position. Only looks at the ground and the cliffs, so objects never cover it.
 	//A cliff counts as part of the tile above it, with the nearer corner of that edge.
-	STerrainHit GetTerrainHit(IntVec vScreenPos) const;
+	//bWater: the water surface counts too, it hides the ground below it. There is no corner (-1) for a hit on the water.
+	STerrainHit GetTerrainHit(IntVec vScreenPos, bool bWater = false) const;
 
 	void InitTestMap();
 	//Moves one corner of a tile up (nDirection 1) or down (-1) by one level. Corners next to each other can only be one level apart,
-	//so the others are pulled along when needed. The neighbour tiles don't change.
+	//so the others are pulled along when needed. The neighbour tiles don't change. Nothing can go below height 0.
 	void MoveCorner(IntVec vPos, int nCorner, int nDirection);
 
 	void UpdateTerrainSprites(IntVec vPos);
+	void UpdateWaterSprites(IntVec vPos);
+
+	//Moves the level of the whole connected water up (nDirection 1) or down (-1) by one. Going up it floods every place it can reach,
+	//going down the tiles that run dry lose their water. Up on a dry tile starts a new water there.
+	void MoveWater(IntVec vPos, int nDirection);
 	void UpdateTerrainSprites(IntRect vArea);
 	void Update();
 
@@ -172,11 +183,20 @@ private:
 	//the sprite of a tile look that fits the shape of the tile, no sprites in it if there is none
 	SSpriteData GetGroundSprite(const CTileAsset& Asset, const STileData& Data) const;
 
+	enum EWaterShape
+	{
+		Water_Dry = -1,
+		//0-3: only the half at that corner is wet
+		Water_Full = 4
+	};
+	int GetWaterShape(const STileData& Data) const;
+
 	enum ESelector
 	{
 		Selector_Tile,    //the outline of the tile
 		Selector_Corner,  //the outline of the tile, with one corner highlighted
 		Selector_Quarter, //one quarter of the tile
+		Selector_Water,   //the surface of the water, or the outline of the tile if it is dry
 	};
 	void UpdateSelector(IntVec vTile, ESelector eType, int nCorner); //tile {-1,-1}: no selector
 
