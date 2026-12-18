@@ -7,6 +7,7 @@
 #include <random>
 #include "Map/TiledMapRenderer.h"
 #include "Assets/Asset.h"
+#include "Assets/EdgeAsset.h"
 
 const double PI = 3.141592653589793238463;
 
@@ -31,6 +32,7 @@ bool CSplashGame::Load()
 
 	CDataStore::GetInstance().LoadFile("assets/tree.json");
 	CDataStore::GetInstance().LoadFile("assets/bush.json");
+	CDataStore::GetInstance().LoadFile("assets/fence.json");
 	CDataStore::GetInstance().LoadFile("assets/grass.json");
 	CDataStore::GetInstance().LoadFile("assets/sand.json");
 	CDataStore::GetInstance().LoadFile("assets/selector.json");
@@ -57,6 +59,12 @@ bool CSplashGame::Load()
 		{
 			const std::string sCorner = std::to_string(i) + "_" + std::to_string(nShape / 3) + std::to_string(nShape % 3);
 			CTexture::LoadTexture("resources/selector_corner/" + sCorner + ".png", "selector_corner" + sCorner, true);
+		}
+
+		for (const char* sShape : { "_level", "_leftup", "_rightup" })
+		{
+			const std::string sEdge = std::to_string(i) + sShape;
+			CTexture::LoadTexture("resources/selector_edge/" + sEdge + ".png", "selector_edge" + sEdge, true);
 		}
 	}
 
@@ -158,6 +166,19 @@ bool CSplashGame::Load()
 		pWaterDownButton->SetSize({ 32,32 });
 		pWaterDownButton->SetPosition({ 160,0 });
 		m_pGui->GetRootElement()->AddChild(pWaterDownButton);
+	}
+
+	{
+		std::shared_ptr<CGuiImage> pRailingButton = PNEW(CGuiImage);
+		pRailingButton->SetImage("resources/gui/build_railing.png");
+		pRailingButton->AddClickEventListener([&](SClickEvent& Event) {
+			m_pTiledMap->SetEdgeToBuild(CDataStore::GetInstance().Get<CEdgeAsset>("fence"));
+			m_pTiledMap->SetInteractionMode(EInteraction_EdgeBuild);
+			Event.m_bPropagation = false;
+		});
+		pRailingButton->SetSize({ 32,32 });
+		pRailingButton->SetPosition({ 192,0 });
+		m_pGui->GetRootElement()->AddChild(pRailingButton);
 	}
 
 	return true;

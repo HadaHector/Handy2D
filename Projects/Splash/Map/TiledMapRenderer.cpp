@@ -7,6 +7,7 @@
 #include "Assets/Asset.h"
 #include "Assets/TileAsset.h"
 #include "Assets/CliffAsset.h"
+#include "Assets/EdgeAsset.h"
 
 namespace
 {
@@ -94,6 +95,15 @@ void CTiledMapRenderer::Render()
 						const IntVec vQuarter = s_aQuarters[(nSlot - STileSpriteData::SmallObject0 + m_nRotation) % 4];
 						vRenderPos.x += vQuarter.x - (int)pSprite->GetSize().x / 2;
 						vRenderPos.y += vQuarter.y;
+					}
+
+					//railings stand on the edge, inside of the tile
+					if (nSlot >= STileSpriteData::Side0 && nSlot <= STileSpriteData::Side3)
+					{
+						static const IntVec s_aEdges[4] = { { 32,0 },{ 32,15 },{ 0,15 },{ 0,0 } }; //back right, front right, front left, back left
+						const IntVec vEdge = s_aEdges[(nSlot - STileSpriteData::Side0 + m_nRotation) % 4];
+						vRenderPos.x += vEdge.x;
+						vRenderPos.y += vEdge.y;
 					}
 
 					pSprite->SetColor(aTiles[i].m_Color); //always set: the sprite objects are shared between the tiles
@@ -601,6 +611,12 @@ STerrainHit CTiledMap::GetTerrainHit(IntVec vScreenPos, bool bWater) const
 				Hit.m_nCorner = nFront;
 			else
 				Hit.m_nCorner = bLeftHalf ? nLeft : nRight;
+
+			//edge i starts at corner i: back right, front right, front left, back left
+			if (fDepth < 1)
+				Hit.m_nEdge = bLeftHalf ? nLeft : nBack;
+			else
+				Hit.m_nEdge = bLeftHalf ? nFront : nRight;
 			return Hit;
 		}
 
@@ -623,6 +639,7 @@ STerrainHit CTiledMap::GetTerrainHit(IntVec vScreenPos, bool bWater) const
 				Hit.m_nCorner = fT < 0.5 ? nLeft : nFront;
 			else
 				Hit.m_nCorner = fT < 0.5 ? nFront : nRight;
+			Hit.m_nEdge = bLeftHalf ? nFront : nRight;
 			return Hit;
 		}
 	}
@@ -694,7 +711,19 @@ SSpriteData CTiledMap::GetGroundSprite(const CTileAsset& Asset, const STileData&
 	return pSprites ? SSpriteData(*pSprites, nHeight, nRot) : SSpriteData(CTileAsset::SpriteList(), nHeight);
 }
 
-void CTiledMap::UpdateSelector(IntVec vTile, ESelector eType, int nCorner)
+CTiledMap::SEdgeView CTiledMap::GetEdgeView(const STileData& Data, int nEdge, int nRotation) const
+{
+	SEdgeView View;
+	View.m_nSide = (nEdge + nRotation) % 4;
+
+	//the corners go clockwise, so the first end is on the left on the back edges, and on the right on the front ones
+	const int nDiff = Data.m_aHeights[nEdge] - Data.m_aHeights[(nEdge + 1) % 4];
+	const bool bBack = View.m_nSide == 0 || View.m_nSide == 3;
+	View.m_nSlope = nDiff == 0 ? 0 : (nDiff > 0) == bBack ? 1 : -1;
+	return View;
+}
+
+void CTiledMap::UpdateSelector(IntVec vTile, ESelector eType, int nPart)
 {
 	m_Renderer.ClearSelector();
 	if (vTile == IntVec(-1, -1)) return;
@@ -722,10 +751,29 @@ void CTiledMap::UpdateSelector(IntVec vTile, ESelector eType, int nCorner)
 		SSpriteData Sprite = GetGroundSprite(*pSelector, Data);
 		if (!Sprite.m_aSprites.empty())
 		{
-			Sprite.m_Color = eType == Selector_Corner ? DarkColor : BrightColor;
+			Sprite.m_Color = eType == Selector_Corner || eType == Selector_Edge ? DarkColor : BrightColor;
 			m_Renderer.AddSelector(vTile, Sprite);
 		}
-		if (eType != Selector_Corner) return;
+		if (eType != Selector_Corner && eType != Selector_Edge) return;
+	}
+
+	if (eType == Selector_Edge)
+	{
+		std::vector<std::shared_ptr<CImageSprite>> aSprites;
+		for (int k = 0; k < 4; ++k)
+		{
+			const SEdgeView View = GetEdgeView(Data, nPart, k);
+			const std::string sShape = View.m_nSlope == 0 ? "_level" : View.m_nSlope > 0 ? "_leftup" : "_rightup";
+			std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
+			pSprite->SetTexture(CTexture::GetTexture("selector_edge" + std::to_string(View.m_nSide) + sShape));
+			pSprite->SetSize({ 64,64 });
+			aSprites.push_back(pSprite);
+		}
+		const int nLower = (std::min)(Data.m_aHeights[nPart], Data.m_aHeights[(nPart + 1) % 4]);
+		SSpriteData Sprite(aSprites, nLower * 16 + 16);
+		Sprite.m_Color = BrightColor;
+		m_Renderer.AddSelector(vTile, Sprite);
+		return;
 	}
 
 	std::string sName, sShape;
@@ -735,19 +783,19 @@ void CTiledMap::UpdateSelector(IntVec vTile, ESelector eType, int nCorner)
 		//the shape is how the two edges go from this corner to the next and to the previous one: 0 down, 1 level, 2 up
 		auto GetEdge = [&](int nOther)
 		{
-			const int nDiff = Data.m_aHeights[nOther % 4] - Data.m_aHeights[nCorner];
+			const int nDiff = Data.m_aHeights[nOther % 4] - Data.m_aHeights[nPart];
 			return std::to_string(nDiff < 0 ? 0 : nDiff > 0 ? 2 : 1);
 		};
 		sName = "selector_corner";
-		sShape = "_" + GetEdge(nCorner + 1) + GetEdge(nCorner + 3);
-		nHeight = Data.m_aHeights[nCorner] * 16;
+		sShape = "_" + GetEdge(nPart + 1) + GetEdge(nPart + 3);
+		nHeight = Data.m_aHeights[nPart] * 16;
 	}
 	else
 	{
 		//the quarters are flat: on a slope they are at the height of the middle of the quarter, rounded up to half a level,
 		//so the tile in front doesn't cover them
 		sName = "selector_quarter";
-		nHeight = (int)std::ceil(GetQuarterHeight(vTile, nCorner) / 8.0) * 8;
+		nHeight = (int)std::ceil(GetQuarterHeight(vTile, nPart) / 8.0) * 8;
 	}
 
 	//the images are for the back, right, front and left one on the screen, so the corner is simply their rotation
@@ -759,7 +807,7 @@ void CTiledMap::UpdateSelector(IntVec vTile, ESelector eType, int nCorner)
 		pSprite->SetSize({ 64,64 });
 		aSprites.push_back(pSprite);
 	}
-	SSpriteData Sprite(aSprites, nHeight + 16, nCorner);
+	SSpriteData Sprite(aSprites, nHeight + 16, nPart);
 	Sprite.m_Color = BrightColor;
 	m_Renderer.AddSelector(vTile, Sprite);
 }
@@ -1019,8 +1067,9 @@ void CTiledMap::Update()
 	const bool bTerrainTool = m_eMode == EInteraction_TerrainUp || m_eMode == EInteraction_TerrainDown;
 	const bool bSmallObject = m_eMode == EInteraction_ObjectBuild && m_pAssetToBuild && m_pAssetToBuild->GetSpriteSlot() == STileSpriteData::SmallObject0;
 	const bool bWaterTool = m_eMode == EInteraction_WaterUp || m_eMode == EInteraction_WaterDown;
+	const bool bEdgeTool = m_eMode == EInteraction_EdgeBuild;
 	STerrainHit Hit;
-	if (bTerrainTool || bSmallObject || bWaterTool)
+	if (bTerrainTool || bSmallObject || bWaterTool || bEdgeTool)
 	{
 		if (!CSplashGame::GetInstance()->IsCursorAboveGui())
 		{
@@ -1031,7 +1080,15 @@ void CTiledMap::Update()
 	{
 		Hit.m_vTile = m_Renderer.GetTileUnderCursor();
 	}
-	UpdateSelector(Hit.m_vTile, bTerrainTool ? Selector_Corner : bSmallObject ? Selector_Quarter : bWaterTool ? Selector_Water : Selector_Tile, Hit.m_nCorner);
+
+	if (bTerrainTool)
+		UpdateSelector(Hit.m_vTile, Selector_Corner, Hit.m_nCorner);
+	else if (bSmallObject)
+		UpdateSelector(Hit.m_vTile, Selector_Quarter, Hit.m_nCorner);
+	else if (bEdgeTool)
+		UpdateSelector(Hit.m_vTile, Selector_Edge, Hit.m_nEdge);
+	else
+		UpdateSelector(Hit.m_vTile, bWaterTool ? Selector_Water : Selector_Tile, -1);
 
 	if (Input::GetKey(MOUSE_LEFT).pressed)
 	{
@@ -1048,6 +1105,10 @@ void CTiledMap::Update()
 			if (m_eMode == EInteraction_TerrainDown)
 			{
 				MoveCorner(Hit.m_vTile, Hit.m_nCorner, -1);
+			}
+			if (bEdgeTool)
+			{
+				CreateEdge(m_pEdgeToBuild, Hit.m_vTile, Hit.m_nEdge);
 			}
 			if (bWaterTool)
 			{
@@ -1122,6 +1183,31 @@ void CTiledMap::CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation, i
 		m_Renderer.AddSprite(vPos, (STileSpriteData::ETileSpriteSlot)(STileSpriteData::SmallObject0 + nCorner), Data);
 	}
 	//todo else others
+}
+
+void CTiledMap::CreateEdge(const CEdgeAsset* pAsset, IntVec vPos, int nEdge)
+{
+	if (!pAsset) return;
+
+	const STileData& Data = GetTileData(vPos);
+	std::vector<std::shared_ptr<CImageSprite>> aSprites;
+	for (int k = 0; k < 4; ++k)
+	{
+		const SEdgeView View = GetEdgeView(Data, nEdge, k);
+		const SEdgeSprites& Sprites = View.m_nSide % 2 == 0 ? pAsset->GetDownRight() : pAsset->GetDownLeft();
+		std::shared_ptr<CImageSprite> pSprite = View.m_nSlope == 0 ? Sprites.m_pLevel : View.m_nSlope > 0 ? Sprites.m_pLeftUp : Sprites.m_pRightUp;
+		aSprites.push_back(pSprite ? pSprite : std::make_shared<CImageSprite>()); //an empty one draws nothing
+	}
+
+	const int nLower = (std::min)(Data.m_aHeights[nEdge], Data.m_aHeights[(nEdge + 1) % 4]);
+	const STileSpriteData::ETileSpriteSlot eSlot = (STileSpriteData::ETileSpriteSlot)(STileSpriteData::Side0 + nEdge);
+	m_Renderer.GetTileData(vPos).m_aSprites[eSlot].clear();
+	m_Renderer.AddSprite(vPos, eSlot, SSpriteData(aSprites, nLower * 16 + pAsset->GetSpriteHeight()));
+}
+
+void CTiledMap::SetEdgeToBuild(const CEdgeAsset* pAsset)
+{
+	m_pEdgeToBuild = pAsset;
 }
 
 void CTiledMap::SetObjectToBuild(const CAsset* pAsset)

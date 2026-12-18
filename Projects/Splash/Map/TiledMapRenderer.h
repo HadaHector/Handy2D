@@ -7,6 +7,7 @@
 class CAsset;
 class CTileAsset;
 class CCliffAsset;
+class CEdgeAsset;
 
 
 struct SSpriteData
@@ -41,7 +42,7 @@ struct STileSpriteData
 		SmallObject1,
 		SmallObject2,
 		SmallObject3,
-		Side0,
+		Side0, //the edge between corners 0 and 1, and so on
 		Side1,
 		Side2,
 		Side3,
@@ -126,6 +127,7 @@ struct STerrainHit
 {
 	IntVec m_vTile = { -1,-1 }; //{-1,-1}: no terrain there
 	int m_nCorner = -1; //the nearest corner of the tile, numbered like STileData::m_aHeights in every view rotation
+	int m_nEdge = -1; //the nearest edge of the tile, edge i is between corners i and i+1
 };
 
 enum EInteractionMode
@@ -135,7 +137,8 @@ enum EInteractionMode
 	EInteraction_TerrainDown,
 	EInteraction_WaterUp,
 	EInteraction_WaterDown,
-	EInteraction_ObjectBuild
+	EInteraction_ObjectBuild,
+	EInteraction_EdgeBuild
 };
 
 
@@ -156,7 +159,7 @@ public:
 
 	//Finds the terrain at a screen position. Only looks at the ground and the cliffs, so objects never cover it.
 	//A cliff counts as part of the tile above it, with the nearer corner of that edge.
-	//bWater: the water surface counts too, it hides the ground below it. There is no corner (-1) for a hit on the water.
+	//bWater: the water surface counts too, it hides the ground below it. There is no corner and edge (-1) for a hit on the water.
 	STerrainHit GetTerrainHit(IntVec vScreenPos, bool bWater = false) const;
 
 	void InitTestMap();
@@ -177,6 +180,10 @@ public:
 	void CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation = 0, int nHeight = -1, int nCorner = 0);
 	void SetObjectToBuild(const CAsset* pAsset);
 
+	//puts a railing on an edge of the tile, replaces the one that is already there
+	void CreateEdge(const CEdgeAsset* pAsset, IntVec vPos, int nEdge);
+	void SetEdgeToBuild(const CEdgeAsset* pAsset);
+
 	void SetInteractionMode(EInteractionMode eMode);
 
 private:
@@ -195,10 +202,19 @@ private:
 	{
 		Selector_Tile,    //the outline of the tile
 		Selector_Corner,  //the outline of the tile, with one corner highlighted
+		Selector_Edge,    //the outline of the tile, with one edge highlighted
 		Selector_Quarter, //one quarter of the tile
 		Selector_Water,   //the surface of the water, or the outline of the tile if it is dry
 	};
-	void UpdateSelector(IntVec vTile, ESelector eType, int nCorner); //tile {-1,-1}: no selector
+	void UpdateSelector(IntVec vTile, ESelector eType, int nPart); //tile {-1,-1}: no selector, nPart: the number of the corner, edge or quarter
+
+	//how an edge of a tile looks in a view rotation
+	struct SEdgeView
+	{
+		int m_nSide; //0: back right, 1: front right, 2: front left, 3: back left
+		int m_nSlope; //0: level, 1: the left end is higher, -1: the right end is higher
+	};
+	SEdgeView GetEdgeView(const STileData& Data, int nEdge, int nRotation) const;
 
 	IntVec m_vSize;
 	std::vector<STileData> m_aTiles;
@@ -207,5 +223,6 @@ private:
 	TDataLink<CCliffAsset> m_CliffType;
 	TDataLink<CTileAsset> m_SelectorType;
 	const CAsset* m_pAssetToBuild;
+	const CEdgeAsset* m_pEdgeToBuild = nullptr;
 	EInteractionMode m_eMode = EInteraction_Select;
 };

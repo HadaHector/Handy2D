@@ -1,0 +1,18 @@
+{
+	"fence": {
+		"$type": "CEdgeAsset",
+		"buildprice": 3,
+		"destroyprice": 1,
+		"spriteheight": 27,
+		"downright": {
+			"level": "resources/fence/downright_level.png",
+			"leftup": "resources/fence/downright_leftup.png",
+			"rightup": "resources/fence/downright_rightup.png"
+		},
+		"downleft": {
+			"level": "resources/fence/downleft_level.png",
+			"leftup": "resources/fence/downleft_leftup.png",
+			"rightup": "resources/fence/downleft_rightup.png"
+		}
+	}
+}
