@@ -2,21 +2,23 @@
 #include "Handy2D.h"
 #include <algorithm>
 #include <cassert>
+#include <climits>
 #include <cmath>
 #include "SplashGame.h"
 #include "Assets/Asset.h"
 #include "Assets/TileAsset.h"
 #include "Assets/CliffAsset.h"
 #include "Assets/EdgeAsset.h"
+#include "Assets/RoadAsset.h"
 
 namespace
 {
 	std::vector<STileSpriteData::ETileSpriteSlot> g_aSlotRenderOrder[4] =
 	{
-		{ STileSpriteData::Cliff3, STileSpriteData::Cliff0, STileSpriteData::Cliff2, STileSpriteData::Cliff1, STileSpriteData::Ground, STileSpriteData::Water, STileSpriteData::Side3, STileSpriteData::Side0, STileSpriteData::SmallObject0, STileSpriteData::SmallObject3, STileSpriteData::Object, STileSpriteData::SmallObject1, STileSpriteData::SmallObject2, STileSpriteData::Side2, STileSpriteData::Side1 },
-		{ STileSpriteData::Cliff2, STileSpriteData::Cliff3, STileSpriteData::Cliff1, STileSpriteData::Cliff0, STileSpriteData::Ground, STileSpriteData::Water, STileSpriteData::Side2, STileSpriteData::Side3, STileSpriteData::SmallObject3, STileSpriteData::SmallObject2, STileSpriteData::Object, STileSpriteData::SmallObject0, STileSpriteData::SmallObject1, STileSpriteData::Side1, STileSpriteData::Side0 },
-		{ STileSpriteData::Cliff1, STileSpriteData::Cliff2, STileSpriteData::Cliff0, STileSpriteData::Cliff3, STileSpriteData::Ground, STileSpriteData::Water, STileSpriteData::Side1, STileSpriteData::Side2, STileSpriteData::SmallObject2, STileSpriteData::SmallObject1, STileSpriteData::Object, STileSpriteData::SmallObject3, STileSpriteData::SmallObject0, STileSpriteData::Side0, STileSpriteData::Side3 },
-		{ STileSpriteData::Cliff0, STileSpriteData::Cliff1, STileSpriteData::Cliff3, STileSpriteData::Cliff2, STileSpriteData::Ground, STileSpriteData::Water, STileSpriteData::Side0, STileSpriteData::Side1, STileSpriteData::SmallObject1, STileSpriteData::SmallObject0, STileSpriteData::Object, STileSpriteData::SmallObject2, STileSpriteData::SmallObject3, STileSpriteData::Side3, STileSpriteData::Side2 }
+		{ STileSpriteData::Cliff3, STileSpriteData::Cliff0, STileSpriteData::Cliff2, STileSpriteData::Cliff1, STileSpriteData::Ground, STileSpriteData::Side3, STileSpriteData::Side0, STileSpriteData::SmallObject0, STileSpriteData::SmallObject3, STileSpriteData::Object, STileSpriteData::SmallObject1, STileSpriteData::SmallObject2, STileSpriteData::Side2, STileSpriteData::Side1 },
+		{ STileSpriteData::Cliff2, STileSpriteData::Cliff3, STileSpriteData::Cliff1, STileSpriteData::Cliff0, STileSpriteData::Ground, STileSpriteData::Side2, STileSpriteData::Side3, STileSpriteData::SmallObject3, STileSpriteData::SmallObject2, STileSpriteData::Object, STileSpriteData::SmallObject0, STileSpriteData::SmallObject1, STileSpriteData::Side1, STileSpriteData::Side0 },
+		{ STileSpriteData::Cliff1, STileSpriteData::Cliff2, STileSpriteData::Cliff0, STileSpriteData::Cliff3, STileSpriteData::Ground, STileSpriteData::Side1, STileSpriteData::Side2, STileSpriteData::SmallObject2, STileSpriteData::SmallObject1, STileSpriteData::Object, STileSpriteData::SmallObject3, STileSpriteData::SmallObject0, STileSpriteData::Side0, STileSpriteData::Side3 },
+		{ STileSpriteData::Cliff0, STileSpriteData::Cliff1, STileSpriteData::Cliff3, STileSpriteData::Cliff2, STileSpriteData::Ground, STileSpriteData::Side0, STileSpriteData::Side1, STileSpriteData::SmallObject1, STileSpriteData::SmallObject0, STileSpriteData::Object, STileSpriteData::SmallObject2, STileSpriteData::SmallObject3, STileSpriteData::Side3, STileSpriteData::Side2 }
 	};
 }
 
@@ -78,50 +80,66 @@ void CTiledMapRenderer::Render()
 		{
 			STileSpriteData& Tile = m_aTiles[y*m_vSize.x + x];
 
-			for (unsigned int slot = 0; slot < g_aSlotRenderOrder[m_nRotation].size(); ++slot)
+			//The tile is drawn in layers from the bottom up. Every height in the Ground slot (land, water, road) starts a new one:
+			//first that surface, then the things in the other slots that are below the next surface.
+			const std::vector<SSpriteData>& aGround = Tile.m_aSprites[STileSpriteData::Ground]; //sorted by AddSprite
+			size_t nSurface = 0;
+			int nFrom = INT_MIN, nTo = INT_MIN;
+			while (nTo != INT_MAX)
 			{
-				std::vector<SSpriteData>& aTiles = Tile.m_aSprites[g_aSlotRenderOrder[m_nRotation][slot]];
-				for (unsigned int i = 0; i < aTiles.size(); ++i)
+				nFrom = nTo;
+				const size_t nFirst = nSurface;
+				while (nSurface < aGround.size() && aGround[nSurface].m_nSortHeight == aGround[nFirst].m_nSortHeight) ++nSurface;
+				nTo = nSurface < aGround.size() ? aGround[nSurface].m_nSortHeight : INT_MAX;
+
+				for (unsigned int slot = 0; slot < g_aSlotRenderOrder[m_nRotation].size(); ++slot)
 				{
-					Vec vRenderPos = GetTileRenderPos({ x,y });
-					vRenderPos.y -= aTiles[i].m_nHeight;
-					std::shared_ptr<CImageSprite> pSprite = aTiles[i].m_aSprites[(m_nRotation + aTiles[i].m_nRotation) % (aTiles[i].m_aSprites.size())];
-
-					//small objects stand in the middle of their quarter: the sprite is centered there, its height is measured from there
-					const int nSlot = g_aSlotRenderOrder[m_nRotation][slot];
-					if (nSlot >= STileSpriteData::SmallObject0 && nSlot <= STileSpriteData::SmallObject3)
+					std::vector<SSpriteData>& aTiles = Tile.m_aSprites[g_aSlotRenderOrder[m_nRotation][slot]];
+					for (unsigned int i = 0; i < aTiles.size(); ++i)
 					{
-						static const IntVec s_aQuarters[4] = { { 32,8 },{ 48,16 },{ 32,24 },{ 16,16 } }; //back, right, front, left on the screen
-						const IntVec vQuarter = s_aQuarters[(nSlot - STileSpriteData::SmallObject0 + m_nRotation) % 4];
-						vRenderPos.x += vQuarter.x - (int)pSprite->GetSize().x / 2;
-						vRenderPos.y += vQuarter.y;
-					}
+						if (aTiles[i].m_nSortHeight < nFrom || aTiles[i].m_nSortHeight >= nTo) continue;
 
-					//railings stand on the edge, inside of the tile
-					if (nSlot >= STileSpriteData::Side0 && nSlot <= STileSpriteData::Side3)
-					{
-						static const IntVec s_aEdges[4] = { { 32,0 },{ 32,15 },{ 0,15 },{ 0,0 } }; //back right, front right, front left, back left
-						const IntVec vEdge = s_aEdges[(nSlot - STileSpriteData::Side0 + m_nRotation) % 4];
-						vRenderPos.x += vEdge.x;
-						vRenderPos.y += vEdge.y;
-					}
+						Vec vRenderPos = GetTileRenderPos({ x,y });
+						vRenderPos.y -= aTiles[i].m_nHeight;
+						std::shared_ptr<CImageSprite> pSprite = aTiles[i].m_aSprites[(m_nRotation + aTiles[i].m_nRotation) % (aTiles[i].m_aSprites.size())];
 
-					pSprite->SetColor(aTiles[i].m_Color); //always set: the sprite objects are shared between the tiles
-					pSprite->Render(*this, vRenderPos);
+						//small objects stand in the middle of their quarter: the sprite is centered there, its height is measured from there
+						const int nSlot = g_aSlotRenderOrder[m_nRotation][slot];
+						if (nSlot >= STileSpriteData::SmallObject0 && nSlot <= STileSpriteData::SmallObject3)
+						{
+							static const IntVec s_aQuarters[4] = { { 32,8 },{ 48,16 },{ 32,24 },{ 16,16 } }; //back, right, front, left on the screen
+							const IntVec vQuarter = s_aQuarters[(nSlot - STileSpriteData::SmallObject0 + m_nRotation) % 4];
+							vRenderPos.x += vQuarter.x - (int)pSprite->GetSize().x / 2;
+							vRenderPos.y += vQuarter.y;
+						}
 
-					IntRect Rect;
-					Rect.SetPos(vRenderPos);
-					Rect.SetSize(pSprite->GetSize());
-					IntVec vMousePos = Input::GetMousePos();
-					if (Rect.IsInside(vMousePos))
-					{
-						SSpriteBinding Binding;
-						Binding.m_vPos = { x,y };
-						Binding.m_pSprite = pSprite;
-						Binding.m_vClickCoord = vMousePos - vRenderPos;
-						m_aSpritesUnderCursor.push_back(Binding);
-					}
+						//railings stand on the edge, inside of the tile
+						if (nSlot >= STileSpriteData::Side0 && nSlot <= STileSpriteData::Side3)
+						{
+							static const IntVec s_aEdges[4] = { { 32,0 },{ 32,15 },{ 0,15 },{ 0,0 } }; //back right, front right, front left, back left
+							const IntVec vEdge = s_aEdges[(nSlot - STileSpriteData::Side0 + m_nRotation) % 4];
+							vRenderPos.x += vEdge.x;
+							vRenderPos.y += vEdge.y;
+						}
+
+						pSprite->SetColor(aTiles[i].m_Color); //always set: the sprite objects are shared between the tiles
+						pSprite->Render(*this, vRenderPos);
+						vRenderPos += pSprite->GetPos(); //Render adds it too
+
+						IntRect Rect;
+						Rect.SetPos(vRenderPos);
+						Rect.SetSize(pSprite->GetSize());
+						IntVec vMousePos = Input::GetMousePos();
+						if (Rect.IsInside(vMousePos))
+						{
+							SSpriteBinding Binding;
+							Binding.m_vPos = { x,y };
+							Binding.m_pSprite = pSprite;
+							Binding.m_vClickCoord = vMousePos - vRenderPos;
+							m_aSpritesUnderCursor.push_back(Binding);
+						}
 					
+					}
 				}
 			}
 
@@ -137,8 +155,17 @@ void CTiledMapRenderer::HandleEvents()
 
 void CTiledMapRenderer::AddSprite(IntVec vTile, STileSpriteData::ETileSpriteSlot eSlot, SSpriteData Sprite)
 {
-	auto& aTiles = GetTileData(vTile);
-	aTiles.m_aSprites[eSlot].push_back(Sprite);
+	std::vector<SSpriteData>& aSprites = GetTileData(vTile).m_aSprites[eSlot];
+	auto itPos = std::upper_bound(aSprites.begin(), aSprites.end(), Sprite.m_nSortHeight,
+		[](int nHeight, const SSpriteData& Other) { return nHeight < Other.m_nSortHeight; });
+	aSprites.insert(itPos, Sprite);
+}
+
+void CTiledMapRenderer::RemoveSprites(IntVec vTile, STileSpriteData::ETileSpriteSlot eSlot, const std::string& sData)
+{
+	std::vector<SSpriteData>& aSprites = GetTileData(vTile).m_aSprites[eSlot];
+	aSprites.erase(std::remove_if(aSprites.begin(), aSprites.end(),
+		[&](const SSpriteData& Sprite) { return Sprite.m_sData == sData; }), aSprites.end());
 }
 
 STileSpriteData& CTiledMapRenderer::GetTileData(IntVec vPos)
@@ -166,7 +193,7 @@ void CTiledMapRenderer::Update()
 					std::shared_ptr<CTexture> pTex = pSprite->GetTexture().m_tex.lock();
 					if (pTex)
 					{
-						Color c = pTex->GetPixel(m_aSpritesUnderCursor[i].m_vClickCoord);
+						Color c = pTex->GetPixel(m_aSpritesUnderCursor[i].m_vClickCoord + pSprite->GetSourceRect().GetUpperLeft());
 						if (c.a > 0)
 						{
 							bOk = true;
@@ -237,23 +264,16 @@ void CTiledMapRenderer::ClearSelector()
 {
 	if (m_vSelectorPos != IntVec(-1, -1))
 	{
-		for (STileSpriteData::ETileSpriteSlot eSlot : { STileSpriteData::Ground, STileSpriteData::Water })
-		{
-			std::vector<SSpriteData>& aSprites = GetTileData(m_vSelectorPos).m_aSprites[eSlot];
-			while (!aSprites.empty() && aSprites.back().m_sData == "selector")
-			{
-				aSprites.pop_back();
-			}
-		}
+		RemoveSprites(m_vSelectorPos, STileSpriteData::Ground, "selector");
 	}
 	m_vSelectorPos = { -1,-1 };
 }
 
-void CTiledMapRenderer::AddSelector(IntVec vTile, SSpriteData Sprite, STileSpriteData::ETileSpriteSlot eSlot)
+void CTiledMapRenderer::AddSelector(IntVec vTile, SSpriteData Sprite)
 {
 	assert(m_vSelectorPos == IntVec(-1, -1) || m_vSelectorPos == vTile);
 	Sprite.m_sData = "selector";
-	GetTileData(vTile).m_aSprites[eSlot].push_back(Sprite);
+	AddSprite(vTile, STileSpriteData::Ground, Sprite);
 	m_vSelectorPos = vTile;
 }
 
@@ -302,6 +322,7 @@ void CTiledMap::SetSize(IntVec vSize)
 {
 	m_vSize = vSize;
 	m_aTiles.resize(m_vSize.x*m_vSize.y);
+	m_aRoads.resize(m_vSize.x*m_vSize.y);
 	m_Renderer.SetSize(vSize);
 }
 
@@ -322,6 +343,7 @@ void CTiledMap::InitTestMap()
 	IntVec vMapSize = { 20,20 };
 	SetSize(vMapSize);
 	m_aTileTypes = { TDataLink<CTileAsset>("grass"), TDataLink<CTileAsset>("sand") };
+	m_aRoadTypes = { TDataLink<CRoadAsset>("path") };
 	m_CliffType.SetName("dirt");
 	m_SelectorType.SetName("selector");
 
@@ -462,6 +484,44 @@ void CTiledMap::InitTestMap()
 		for (int x = 0; x < vMapSize.x; ++x)
 		{
 			UpdateTerrainSprites({ x,y });
+		}
+	}
+
+	//a road in the shape of an 8, it crosses itself with a bridge
+	{
+		const int nGround = 3;
+		const int nFrom = 6, nMiddle = 11, nTo = 16;
+
+		auto AddTestRoad = [this](IntVec vPos, int nHeight, int nSlope = -1)
+		{
+			SRoad Road;
+			Road.m_nHeight = nHeight;
+			Road.m_nSlope = nSlope;
+			AddRoad(Road, vPos);
+		};
+
+		//everything on the ground: the two loops, and the way under the bridge
+		for (int i = nFrom; i <= nMiddle; ++i)
+		{
+			AddTestRoad({ i,nFrom }, nGround);
+			AddTestRoad({ nFrom,i }, nGround);
+		}
+		for (int i = nMiddle; i <= nTo; ++i)
+		{
+			AddTestRoad({ i,nTo }, nGround);
+			AddTestRoad({ nTo,i }, nGround);
+		}
+		for (int y = nFrom; y <= nTo; ++y)
+		{
+			AddTestRoad({ nMiddle,y }, nGround);
+		}
+
+		//the bridge: three levels up, three flat tiles, and down again
+		for (int i = 0; i < 3; ++i)
+		{
+			AddTestRoad({ nFrom + 1 + i,nMiddle }, nGround + i, 1);
+			AddTestRoad({ nMiddle - 1 + i,nMiddle }, nGround + 3);
+			AddTestRoad({ nTo - 1 - i,nMiddle }, nGround + i, 3);
 		}
 	}
 	
@@ -662,6 +722,11 @@ void CTiledMap::UpdateTerrainSprites(IntRect vArea)
 	}
 }
 
+int CTiledMap::GetGroundSortHeight(const STileData& Data) const
+{
+	return *std::min_element(Data.m_aHeights, Data.m_aHeights + 4) * 16;
+}
+
 SSpriteData CTiledMap::GetGroundSprite(const CTileAsset& Asset, const STileData& Data) const
 {
 	unsigned char flags = 0x00000000;
@@ -708,7 +773,9 @@ SSpriteData CTiledMap::GetGroundSprite(const CTileAsset& Asset, const STileData&
 	}
 
 	const int nHeight = Data.m_nHeigth * 16 + 16;
-	return pSprites ? SSpriteData(*pSprites, nHeight, nRot) : SSpriteData(CTileAsset::SpriteList(), nHeight);
+	SSpriteData Sprite = pSprites ? SSpriteData(*pSprites, nHeight, nRot) : SSpriteData(CTileAsset::SpriteList(), nHeight);
+	Sprite.m_nSortHeight = GetGroundSortHeight(Data);
+	return Sprite;
 }
 
 CTiledMap::SEdgeView CTiledMap::GetEdgeView(const STileData& Data, int nEdge, int nRotation) const
@@ -739,8 +806,9 @@ void CTiledMap::UpdateSelector(IntVec vTile, ESelector eType, int nPart)
 		const CTileAsset* pSelector = m_SelectorType.Get();
 		if (!pSelector) return;
 		SSpriteData Sprite(pSelector->GetFlat(), Data.m_nWaterHeight * 16 + 16);
+		Sprite.m_nSortHeight = Data.m_nWaterHeight * 16;
 		Sprite.m_Color = BrightColor;
-		m_Renderer.AddSelector(vTile, Sprite, STileSpriteData::Water);
+		m_Renderer.AddSelector(vTile, Sprite);
 		return;
 	}
 
@@ -771,6 +839,7 @@ void CTiledMap::UpdateSelector(IntVec vTile, ESelector eType, int nPart)
 		}
 		const int nLower = (std::min)(Data.m_aHeights[nPart], Data.m_aHeights[(nPart + 1) % 4]);
 		SSpriteData Sprite(aSprites, nLower * 16 + 16);
+		Sprite.m_nSortHeight = GetGroundSortHeight(Data);
 		Sprite.m_Color = BrightColor;
 		m_Renderer.AddSelector(vTile, Sprite);
 		return;
@@ -808,6 +877,7 @@ void CTiledMap::UpdateSelector(IntVec vTile, ESelector eType, int nPart)
 		aSprites.push_back(pSprite);
 	}
 	SSpriteData Sprite(aSprites, nHeight + 16, nPart);
+	Sprite.m_nSortHeight = GetGroundSortHeight(Data); //right over the ground
 	Sprite.m_Color = BrightColor;
 	m_Renderer.AddSelector(vTile, Sprite);
 }
@@ -907,8 +977,7 @@ void CTiledMap::MoveWater(IntVec vPos, int nDirection)
 
 void CTiledMap::UpdateWaterSprites(IntVec vPos)
 {
-	std::vector<SSpriteData>& aWater = m_Renderer.GetTileData(vPos).m_aSprites[STileSpriteData::Water];
-	aWater.clear();
+	m_Renderer.RemoveSprites(vPos, STileSpriteData::Ground, "water");
 
 	const STileData& Data = GetTileData(vPos);
 	const int nShape = GetWaterShape(Data);
@@ -923,7 +992,9 @@ void CTiledMap::UpdateWaterSprites(IntVec vPos)
 	};
 
 	SSpriteData Sprite;
+	Sprite.m_sData = "water";
 	Sprite.m_nHeight = Data.m_nWaterHeight * 16 + 16;
+	Sprite.m_nSortHeight = Data.m_nWaterHeight * 16;
 	Sprite.m_nRotation = 0;
 	Sprite.m_Color = { 70,140,210,160 }; //the images are white
 	if (nShape == Water_Full)
@@ -939,7 +1010,7 @@ void CTiledMap::UpdateWaterSprites(IntVec vPos)
 		}
 		Sprite.m_nRotation = nShape;
 	}
-	aWater.push_back(Sprite);
+	m_Renderer.AddSprite(vPos, STileSpriteData::Ground, Sprite);
 }
 
 void CTiledMap::UpdateTerrainSprites(IntVec vPos)
@@ -958,10 +1029,11 @@ void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 	SSpriteData Ground = GetGroundSprite(*pTile, Data);
 	if (!Ground.m_aSprites.empty())
 	{
-		SpriteData.m_aSprites[STileSpriteData::Ground].push_back(Ground);
+		m_Renderer.AddSprite(vPos, STileSpriteData::Ground, Ground);
 	}
 
 	UpdateWaterSprites(vPos);
+	UpdateRoadSprites(vPos); //they are in the Ground slot too
 
 	//a cliff
 
@@ -1063,13 +1135,14 @@ void CTiledMap::Update()
 {
 	m_Renderer.Update();
 
-	//the terrain tools and small objects aim at the ground itself, whatever is standing in front of it
+	//the terrain tools, roads and small objects aim at the ground itself, whatever is standing in front of it
 	const bool bTerrainTool = m_eMode == EInteraction_TerrainUp || m_eMode == EInteraction_TerrainDown;
 	const bool bSmallObject = m_eMode == EInteraction_ObjectBuild && m_pAssetToBuild && m_pAssetToBuild->GetSpriteSlot() == STileSpriteData::SmallObject0;
 	const bool bWaterTool = m_eMode == EInteraction_WaterUp || m_eMode == EInteraction_WaterDown;
 	const bool bEdgeTool = m_eMode == EInteraction_EdgeBuild;
+	const bool bRoadTool = m_eMode == EInteraction_RoadBuild;
 	STerrainHit Hit;
-	if (bTerrainTool || bSmallObject || bWaterTool || bEdgeTool)
+	if (bTerrainTool || bSmallObject || bWaterTool || bEdgeTool || bRoadTool)
 	{
 		if (!CSplashGame::GetInstance()->IsCursorAboveGui())
 		{
@@ -1089,6 +1162,22 @@ void CTiledMap::Update()
 		UpdateSelector(Hit.m_vTile, Selector_Edge, Hit.m_nEdge);
 	else
 		UpdateSelector(Hit.m_vTile, bWaterTool ? Selector_Water : Selector_Tile, -1);
+
+	//roads can be drawn: every tile the mouse goes over gets one while the button is held
+	if (!bRoadTool || !Input::GetKey(MOUSE_LEFT).active)
+	{
+		m_bDrawingRoad = false;
+	}
+	if (bRoadTool && Input::GetKey(MOUSE_LEFT).pressed && Hit.m_vTile != IntVec(-1, -1))
+	{
+		m_bDrawingRoad = true;
+		m_vLastRoadTile = { -1,-1 };
+	}
+	if (m_bDrawingRoad && Hit.m_vTile != IntVec(-1, -1) && Hit.m_vTile != m_vLastRoadTile)
+	{
+		CreateRoad(m_nRoadToBuild, Hit.m_vTile);
+		m_vLastRoadTile = Hit.m_vTile;
+	}
 
 	if (Input::GetKey(MOUSE_LEFT).pressed)
 	{
@@ -1172,6 +1261,7 @@ void CTiledMap::CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation, i
 	{
 		SSpriteData Data = pAsset->GetSpriteData();
 		Data.m_nHeight += nHeight;
+		Data.m_nSortHeight = nHeight;
 		Data.m_nRotation = nRotation;
 		m_Renderer.AddSprite(vPos, STileSpriteData::Object, Data);
 	}
@@ -1179,6 +1269,7 @@ void CTiledMap::CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation, i
 	{
 		SSpriteData Data = pAsset->GetSpriteData();
 		Data.m_nHeight += nHeight;
+		Data.m_nSortHeight = nHeight;
 		Data.m_nRotation = nRotation;
 		m_Renderer.AddSprite(vPos, (STileSpriteData::ETileSpriteSlot)(STileSpriteData::SmallObject0 + nCorner), Data);
 	}
@@ -1202,12 +1293,167 @@ void CTiledMap::CreateEdge(const CEdgeAsset* pAsset, IntVec vPos, int nEdge)
 	const int nLower = (std::min)(Data.m_aHeights[nEdge], Data.m_aHeights[(nEdge + 1) % 4]);
 	const STileSpriteData::ETileSpriteSlot eSlot = (STileSpriteData::ETileSpriteSlot)(STileSpriteData::Side0 + nEdge);
 	m_Renderer.GetTileData(vPos).m_aSprites[eSlot].clear();
-	m_Renderer.AddSprite(vPos, eSlot, SSpriteData(aSprites, nLower * 16 + pAsset->GetSpriteHeight()));
+	SSpriteData Sprite(aSprites, nLower * 16 + pAsset->GetSpriteHeight());
+	Sprite.m_nSortHeight = nLower * 16;
+	m_Renderer.AddSprite(vPos, eSlot, Sprite);
 }
 
 void CTiledMap::SetEdgeToBuild(const CEdgeAsset* pAsset)
 {
 	m_pEdgeToBuild = pAsset;
+}
+
+int SRoad::GetEdgeHeight(int nEdge) const
+{
+	if (m_nSlope == -1 || nEdge == (m_nSlope + 2) % 4) return m_nHeight;
+	return nEdge == m_nSlope ? m_nHeight + 1 : -1;
+}
+
+bool CTiledMap::CreateRoad(uint8_t nRoadType, IntVec vPos)
+{
+	const STileData& Data = GetTileData(vPos);
+	if (GetWaterShape(Data) != Water_Dry) return false;
+
+	const int* aHeights = Data.m_aHeights;
+	SRoad Road;
+	Road.m_nRoadType = nRoadType;
+	Road.m_nHeight = *std::min_element(aHeights, aHeights + 4);
+
+	const int nRaised = (int)std::count(aHeights, aHeights + 4, Road.m_nHeight + 1);
+	if (nRaised == 2)
+	{
+		for (int i = 0; i < 4; ++i)
+		{
+			if (aHeights[i] > Road.m_nHeight && aHeights[(i + 1) % 4] > Road.m_nHeight)
+			{
+				Road.m_nSlope = i;
+			}
+		}
+		if (Road.m_nSlope == -1) return false; //a valley, two opposite corners are raised
+	}
+	else if (std::count(aHeights, aHeights + 4, Road.m_nHeight) != 4) return false;
+
+	AddRoad(Road, vPos);
+	return true;
+}
+
+void CTiledMap::AddRoad(const SRoad& Road, IntVec vPos)
+{
+	std::vector<SRoad>& aRoads = m_aRoads[vPos.y * m_vSize.x + vPos.x];
+	aRoads.erase(std::remove_if(aRoads.begin(), aRoads.end(),
+		[&](const SRoad& Other) { return Other.m_nHeight == Road.m_nHeight; }), aRoads.end());
+	aRoads.push_back(Road);
+
+	//the diagonal neighbours too, their corners can become filled
+	for (int y = vPos.y - 1; y <= vPos.y + 1; ++y)
+	{
+		for (int x = vPos.x - 1; x <= vPos.x + 1; ++x)
+		{
+			if (x < 0 || x >= m_vSize.x || y < 0 || y >= m_vSize.y) continue;
+			UpdateRoads({ x,y });
+		}
+	}
+}
+
+void CTiledMap::SetRoadToBuild(uint8_t nRoadType)
+{
+	m_nRoadToBuild = nRoadType;
+}
+
+const SRoad* CTiledMap::FindRoad(IntVec vPos, int nEdge, int nHeight) const
+{
+	if (vPos.x < 0 || vPos.x >= m_vSize.x || vPos.y < 0 || vPos.y >= m_vSize.y) return nullptr;
+	for (const SRoad& Road : m_aRoads[vPos.y * m_vSize.x + vPos.x])
+	{
+		if (Road.GetEdgeHeight(nEdge) == nHeight) return &Road;
+	}
+	return nullptr;
+}
+
+bool CTiledMap::HasFlatRoad(IntVec vPos, int nHeight) const
+{
+	if (vPos.x < 0 || vPos.x >= m_vSize.x || vPos.y < 0 || vPos.y >= m_vSize.y) return false;
+	for (const SRoad& Road : m_aRoads[vPos.y * m_vSize.x + vPos.x])
+	{
+		if (Road.m_nSlope == -1 && Road.m_nHeight == nHeight) return true;
+	}
+	return false;
+}
+
+void CTiledMap::UpdateRoads(IntVec vPos)
+{
+	static const IntVec s_aDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } }; //over edge i, same sides as the cliffs
+
+	for (SRoad& Road : m_aRoads[vPos.y * m_vSize.x + vPos.x])
+	{
+		Road.m_nConnections = 0;
+		for (int i = 0; i < 4; ++i)
+		{
+			//two roads are connected if they are at the same height on their common edge
+			const int nHeight = Road.GetEdgeHeight(i);
+			if (nHeight != -1 && FindRoad(vPos + s_aDirections[i], (i + 2) % 4, nHeight))
+			{
+				Road.m_nConnections |= 1 << i;
+			}
+
+			//corner i is between edges i-1 and i, it is filled if all the four tiles around it have a flat road at this height
+			const IntVec vA = s_aDirections[(i + 3) % 4];
+			const IntVec vB = s_aDirections[i];
+			if (Road.m_nSlope == -1
+				&& HasFlatRoad(vPos + vA, Road.m_nHeight)
+				&& HasFlatRoad(vPos + vB, Road.m_nHeight)
+				&& HasFlatRoad(vPos + vA + vB, Road.m_nHeight))
+			{
+				Road.m_nConnections |= 16 << i;
+			}
+		}
+	}
+	UpdateRoadSprites(vPos);
+}
+
+void CTiledMap::UpdateRoadSprites(IntVec vPos)
+{
+	m_Renderer.RemoveSprites(vPos, STileSpriteData::Ground, "road");
+
+	auto AddRoadSprite = [&](const SRoad& Road, SSpriteData Sprite)
+	{
+		Sprite.m_sData = "road";
+		Sprite.m_nSortHeight = Road.m_nHeight * 16;
+		m_Renderer.AddSprite(vPos, STileSpriteData::Ground, Sprite);
+	};
+
+	for (const SRoad& Road : m_aRoads[vPos.y * m_vSize.x + vPos.x])
+	{
+		const CRoadAsset* pAsset = Road.m_nRoadType < m_aRoadTypes.size() ? m_aRoadTypes[Road.m_nRoadType].Get() : nullptr;
+		if (!pAsset) continue;
+		const int nSpriteHeight = Road.m_nHeight * 16 + 16;
+
+		if (Road.m_nSlope != -1)
+		{
+			//the images are in the order of the edges on the screen, so the edge is simply their rotation
+			std::vector<std::shared_ptr<CImageSprite>> aSprites;
+			for (const std::shared_ptr<CImageSprite>& pSprite : pAsset->GetSlope())
+			{
+				aSprites.push_back(pSprite ? pSprite : std::make_shared<CImageSprite>()); //an empty one draws nothing
+			}
+			if (aSprites.size() == 4)
+			{
+				AddRoadSprite(Road, SSpriteData(aSprites, nSpriteHeight, Road.m_nSlope));
+			}
+			continue;
+		}
+
+		//one piece for every edge
+		for (int i = 0; i < 4; ++i)
+		{
+			std::vector<std::shared_ptr<CImageSprite>> aSprites;
+			for (int k = 0; k < 4; ++k)
+			{
+				aSprites.push_back(pAsset->MakePiece((i + k) % 4, Road.IsConnected(i), Road.IsFilled(i), Road.IsFilled((i + 1) % 4)));
+			}
+			AddRoadSprite(Road, SSpriteData(aSprites, nSpriteHeight));
+		}
+	}
 }
 
 void CTiledMap::SetObjectToBuild(const CAsset* pAsset)

@@ -48,6 +48,12 @@ public:
 	virtual void SetTexture(STextureRef pTexture);
 	virtual STextureRef GetTexture();
 
+	//the part of the texture to draw, an empty rectangle means the whole texture. It doesn't change the size of the sprite.
+	//(CAnimSprite doesn't use it, it has its rows and columns)
+	void SetSourceRect(const IntRect& Rect) { m_SourceRect = Rect; }
+	const IntRect& GetSourceRect() const { return m_SourceRect; }
+	bool HasSourceRect() const { return m_SourceRect.GetSize() != IntVec(0, 0); }
+
 	//tint: the image is multiplied by this color (also the alpha), white leaves it as it is
 	void SetColor(Color color) { m_Color = color; }
 	Color GetColor() const { return m_Color; }
@@ -56,6 +62,7 @@ protected:
 	void RenderTexture(SDL_Texture* pTexture, const SDL_Rect& Src, const SDL_Rect& Dest) const; //draws it with the tint
 
 	STextureRef m_pTexture;
+	IntRect m_SourceRect;
 	Color m_Color = { 255,255,255,255 };
 };
 

@@ -34,7 +34,7 @@ void CImageSprite::Render(const CRenderLayer& Layer, Vec vOffset)
 	if (!m_pTexture) return;
 	auto pTextureShared = m_pTexture.lock();
 	auto pData = pTextureShared.get()->GetTexture();
-	IntVec vOriginalSize = pTextureShared->GetSize();
+	const IntVec vOriginalSize = HasSourceRect() ? m_SourceRect.GetSize() : pTextureShared->GetSize();
 
 	SDL_Rect Result;
 	SDL_IntersectRect(&Rect, &Rect2, &Result);
@@ -44,6 +44,8 @@ void CImageSprite::Render(const CRenderLayer& Layer, Vec vOffset)
 	Src.y = Rect.y < Rect2.y ? Rect2.y - Rect.y : 0;
 	Src.x = (int)(Src.x * vOriginalSize.x / m_Size.x);
 	Src.y = (int)(Src.y *vOriginalSize.y / m_Size.y);
+	Src.x += m_SourceRect.GetUpperLeft().x;
+	Src.y += m_SourceRect.GetUpperLeft().y;
 	Src.w = (int)(Result.w * (vOriginalSize.x / m_Size.x));
 	Src.h = (int)(Result.h * (vOriginalSize.y / m_Size.y));
 

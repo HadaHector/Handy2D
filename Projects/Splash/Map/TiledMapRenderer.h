@@ -8,6 +8,7 @@ class CAsset;
 class CTileAsset;
 class CCliffAsset;
 class CEdgeAsset;
+class CRoadAsset;
 
 
 struct SSpriteData
@@ -26,7 +27,8 @@ struct SSpriteData
 		m_nRotation = nRotation;
 	}
 	std::vector<std::shared_ptr<CImageSprite>> m_aSprites;
-	int m_nHeight;
+	int m_nHeight; //where the image is drawn, this has the offset of the image in it too
+	int m_nSortHeight = 0; //height of the thing itself in pixels: inside a slot the lower ones are drawn first
 	int m_nRotation;
 	std::string m_sData;
 	Color m_Color = { 255,255,255,255 }; //tint, white leaves the sprite as it is
@@ -50,7 +52,6 @@ struct STileSpriteData
 		Cliff1,
 		Cliff2,
 		Cliff3,
-		Water,
 		LAST
 	};
 	std::array<std::vector<SSpriteData>, (int)ETileSpriteSlot::LAST> m_aSprites;
@@ -82,13 +83,15 @@ public:
 	virtual void Render() override;
 	virtual void HandleEvents() override;
 
+	//keeps the slot sorted by m_nSortHeight, at the same height the one added later is on top
 	void AddSprite(IntVec vTile, STileSpriteData::ETileSpriteSlot eSlot, SSpriteData);
 	STileSpriteData& GetTileData(IntVec vPos);
 
 	IntVec GetSelectorPos() const { return m_vSelectorPos; }
-	//draws the sprite on the tile, over everything in the slot (Ground or Water). All selector sprites have to be on the same tile
-	void AddSelector(IntVec vTile, SSpriteData Sprite, STileSpriteData::ETileSpriteSlot eSlot = STileSpriteData::Ground);
+	//draws the sprite in the Ground slot, over the things at the same height. All selector sprites have to be on the same tile
+	void AddSelector(IntVec vTile, SSpriteData Sprite);
 	void ClearSelector();
+	void RemoveSprites(IntVec vTile, STileSpriteData::ETileSpriteSlot eSlot, const std::string& sData); //the ones with this m_sData
 
 	IntVec GetTileUnderCursor() const { return m_vTileUnderCursor; } //the tile of the topmost sprite at the mouse, {-1,-1}: none
 
@@ -122,6 +125,20 @@ struct STileData
 	int m_nWaterHeight = 0; //level of the water, the parts of the tile below it are under water. 0: no water
 };
 
+//One tile of a road. They aren't part of STileData: there can be more of them on a tile, at different heights.
+struct SRoad
+{
+	int m_nHeight = 0; //level of the road, on a slope of its lower end
+	int m_nSlope = -1; //-1: flat, 0-3: the edge it goes up to
+	uint8_t m_nRoadType = 0; //index into CTiledMap::m_aRoadTypes
+	//made by UpdateRoads. Bits 0-3: connected over edge i, bits 4-7: the road is filled around corner i, so there is no border
+	uint8_t m_nConnections = 0;
+
+	bool IsConnected(int nEdge) const { return (m_nConnections & (1 << nEdge)) != 0; }
+	bool IsFilled(int nCorner) const { return (m_nConnections & (16 << nCorner)) != 0; }
+	int GetEdgeHeight(int nEdge) const; //level of the road at an edge, -1: it can't be connected there (the sides of a slope)
+};
+
 //the terrain under a point of the screen
 struct STerrainHit
 {
@@ -138,7 +155,8 @@ enum EInteractionMode
 	EInteraction_WaterUp,
 	EInteraction_WaterDown,
 	EInteraction_ObjectBuild,
-	EInteraction_EdgeBuild
+	EInteraction_EdgeBuild,
+	EInteraction_RoadBuild
 };
 
 
@@ -184,11 +202,17 @@ public:
 	void CreateEdge(const CEdgeAsset* pAsset, IntVec vPos, int nEdge);
 	void SetEdgeToBuild(const CEdgeAsset* pAsset);
 
+	//Puts a road on the ground and connects it to the ones next to it. Replaces the road that is already there at that height.
+	//false: not possible, the ground has to be flat or a simple slope, and not under water
+	bool CreateRoad(uint8_t nRoadType, IntVec vPos);
+	void SetRoadToBuild(uint8_t nRoadType); //index into m_aRoadTypes
+
 	void SetInteractionMode(EInteractionMode eMode);
 
 private:
 	//the sprite of a tile look that fits the shape of the tile, no sprites in it if there is none
 	SSpriteData GetGroundSprite(const CTileAsset& Asset, const STileData& Data) const;
+	int GetGroundSortHeight(const STileData& Data) const; //its lowest corner, in pixels
 
 	enum EWaterShape
 	{
@@ -216,8 +240,19 @@ private:
 	};
 	SEdgeView GetEdgeView(const STileData& Data, int nEdge, int nRotation) const;
 
+	void AddRoad(const SRoad& Road, IntVec vPos); //at any height, replaces the road of the tile at the same height
+	const SRoad* FindRoad(IntVec vPos, int nEdge, int nHeight) const; //the road that has this height at that edge, nullptr: none (or not on the map)
+	bool HasFlatRoad(IntVec vPos, int nHeight) const;
+	void UpdateRoads(IntVec vPos); //the connections and sprites of the roads on one tile
+	void UpdateRoadSprites(IntVec vPos);
+
 	IntVec m_vSize;
 	std::vector<STileData> m_aTiles;
+	std::vector<std::vector<SRoad>> m_aRoads; //the roads of each tile
+	std::vector<TDataLink<CRoadAsset>> m_aRoadTypes; //the road types used on this map, the roads refer to them by index
+	uint8_t m_nRoadToBuild = 0;
+	bool m_bDrawingRoad = false; //the mouse button is held since it was pressed on the map
+	IntVec m_vLastRoadTile = { -1,-1 }; //the last tile of the drawing
 	//the ground types used on this map, the tiles refer to them by index (STileData::m_nTileType)
 	std::vector<TDataLink<CTileAsset>> m_aTileTypes;
 	TDataLink<CCliffAsset> m_CliffType;

@@ -33,6 +33,7 @@ bool CSplashGame::Load()
 	CDataStore::GetInstance().LoadFile("assets/tree.json");
 	CDataStore::GetInstance().LoadFile("assets/bush.json");
 	CDataStore::GetInstance().LoadFile("assets/fence.json");
+	CDataStore::GetInstance().LoadFile("assets/path.json");
 	CDataStore::GetInstance().LoadFile("assets/grass.json");
 	CDataStore::GetInstance().LoadFile("assets/sand.json");
 	CDataStore::GetInstance().LoadFile("assets/selector.json");
@@ -179,6 +180,19 @@ bool CSplashGame::Load()
 		pRailingButton->SetSize({ 32,32 });
 		pRailingButton->SetPosition({ 192,0 });
 		m_pGui->GetRootElement()->AddChild(pRailingButton);
+	}
+
+	{
+		std::shared_ptr<CGuiImage> pRoadButton = PNEW(CGuiImage);
+		pRoadButton->SetImage("resources/gui/build_road.png");
+		pRoadButton->AddClickEventListener([&](SClickEvent& Event) {
+			m_pTiledMap->SetRoadToBuild(0);
+			m_pTiledMap->SetInteractionMode(EInteraction_RoadBuild);
+			Event.m_bPropagation = false;
+		});
+		pRoadButton->SetSize({ 32,32 });
+		pRoadButton->SetPosition({ 224,0 });
+		m_pGui->GetRootElement()->AddChild(pRoadButton);
 	}
 
 	return true;
