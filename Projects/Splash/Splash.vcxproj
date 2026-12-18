@@ -126,6 +126,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="Assets\Asset.cpp" />
+    <ClCompile Include="Assets\CliffAsset.cpp" />
     <ClCompile Include="Assets\TileAsset.cpp" />
     <ClCompile Include="Data\DataStore.cpp" />
     <ClCompile Include="..\..\Dependencies\json11\json11.cpp" />
@@ -141,6 +142,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Assets\Asset.h" />
+    <ClInclude Include="Assets\CliffAsset.h" />
     <ClInclude Include="Assets\TileAsset.h" />
     <ClInclude Include="Data\DataLink.h" />
     <ClInclude Include="Data\DataStore.h" />

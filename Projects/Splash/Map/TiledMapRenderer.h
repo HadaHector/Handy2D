@@ -6,6 +6,7 @@
 
 class CAsset;
 class CTileAsset;
+class CCliffAsset;
 
 
 struct SSpriteData
@@ -146,6 +147,7 @@ private:
 	std::vector<STileData> m_aTiles;
 	//the ground types used on this map, the tiles refer to them by index (STileData::m_nTileType)
 	std::vector<TDataLink<CTileAsset>> m_aTileTypes;
+	TDataLink<CCliffAsset> m_CliffType;
 	const CAsset* m_pAssetToBuild;
 	EInteractionMode m_eMode = EInteraction_Select;
 };

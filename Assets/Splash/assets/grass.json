@@ -2,35 +2,35 @@
 	"grass": {
 		"$type": "CTileAsset",
 		"flat": [
-			"resources/tiles/0001.png"
+			"resources/tiles/grass/0001.png"
 		],
 		"oneup": [
-			"resources/tiles/0007.png",
-			"resources/tiles/0008.png",
-			"resources/tiles/0009.png",
-			"resources/tiles/0006.png"
+			"resources/tiles/grass/0007.png",
+			"resources/tiles/grass/0008.png",
+			"resources/tiles/grass/0009.png",
+			"resources/tiles/grass/0006.png"
 		],
 		"onedown": [
-			"resources/tiles/0003.png",
-			"resources/tiles/0004.png",
-			"resources/tiles/0005.png",
-			"resources/tiles/0002.png"
+			"resources/tiles/grass/0003.png",
+			"resources/tiles/grass/0004.png",
+			"resources/tiles/grass/0005.png",
+			"resources/tiles/grass/0002.png"
 		],
 		"oneuponedown": [
-			"resources/tiles/0013.png",
-			"resources/tiles/0010.png",
-			"resources/tiles/0011.png",
-			"resources/tiles/0012.png"
+			"resources/tiles/grass/0013.png",
+			"resources/tiles/grass/0010.png",
+			"resources/tiles/grass/0011.png",
+			"resources/tiles/grass/0012.png"
 		],
 		"slope": [
-			"resources/tiles/0015.png",
-			"resources/tiles/0016.png",
-			"resources/tiles/0017.png",
-			"resources/tiles/0014.png"
+			"resources/tiles/grass/0015.png",
+			"resources/tiles/grass/0016.png",
+			"resources/tiles/grass/0017.png",
+			"resources/tiles/grass/0014.png"
 		],
 		"valley": [
-			"resources/tiles/0018.png",
-			"resources/tiles/0019.png"
+			"resources/tiles/grass/0018.png",
+			"resources/tiles/grass/0019.png"
 		]
 	}
 }

@@ -1,0 +1,19 @@
+{
+	"dirt": {
+		"$type": "CCliffAsset",
+		"left": {
+			"full": "resources/wall_left.png",
+			"lowerleft": "resources/wall_left_lower_l.png",
+			"lowerright": "resources/wall_left_lower_r.png",
+			"upperleft": "resources/wall_left_upper_l.png",
+			"upperright": "resources/wall_left_upper_r.png"
+		},
+		"right": {
+			"full": "resources/wall_right.png",
+			"lowerleft": "resources/wall_right_lower_l.png",
+			"lowerright": "resources/wall_right_lower_r.png",
+			"upperleft": "resources/wall_right_upper_l.png",
+			"upperright": "resources/wall_right_upper_r.png"
+		}
+	}
+}

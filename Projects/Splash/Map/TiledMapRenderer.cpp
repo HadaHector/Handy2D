@@ -1,9 +1,11 @@
 #include "TiledMapRenderer.h"
 #include "Handy2D.h"
+#include <algorithm>
 #include <cassert>
 #include "SplashGame.h"
 #include "Assets/Asset.h"
 #include "Assets/TileAsset.h"
+#include "Assets/CliffAsset.h"
 
 namespace
 {
@@ -288,6 +290,7 @@ void CTiledMap::InitTestMap()
 	IntVec vMapSize = { 20,20 };
 	SetSize(vMapSize);
 	m_aTileTypes = { TDataLink<CTileAsset>("grass"), TDataLink<CTileAsset>("sand") };
+	m_CliffType.SetName("dirt");
 
 	for (int y = 0; y < vMapSize.y; ++y)
 	{
@@ -296,10 +299,12 @@ void CTiledMap::InitTestMap()
 			STileData& Tile = GetTileData({ x,y });
 
 			//a patch of sand around the hollow
+			/*
 			if (x >= 1 && x <= 7 && y >= 1 && y <= 7)
 			{
 				Tile.m_nTileType = 1;
 			}
+			*/
 
 			int nHeight = 3;
 			if (x <= 4 && x>=2 && y >= 2 && y<= 4)
@@ -378,6 +383,7 @@ void CTiledMap::InitTestMap()
 			}
 
 			
+			/*
 			if (random_4(e1) == 0)
 			{
 				std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
@@ -385,6 +391,7 @@ void CTiledMap::InitTestMap()
 				pSprite->SetSize({ 64,64 });
 				m_Renderer.AddSprite({ x,y }, STileSpriteData::Object, { pSprite, 32 + nHeight * 16, random_4(e1) });
 			}
+			*/
 			/*
 			else if (random_4(e1) == 0)
 			{
@@ -514,8 +521,12 @@ void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 
 	//a cliff
 
+	const CCliffAsset* pCliff = m_CliffType.Get();
+	const SCliffSide* pLeft = pCliff ? &pCliff->GetLeft() : nullptr;
+	const SCliffSide* pRight = pCliff ? &pCliff->GetRight() : nullptr;
+
 	IntVec vNeighbour;
-	std::vector<std::string> sTex;
+	std::array<const SCliffSide*, 4> aSides; //which side is seen in each rotation, nullptr: facing away
 	for (int i = 0; i < 4; ++i)
 	{
 		SpriteData.m_aSprites[STileSpriteData::Cliff0 + i].clear();
@@ -524,31 +535,57 @@ void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 		{
 		case 0: 
 			vNeighbour.y--;
-			sTex = { "","wall_right","wall_left","" };
+			aSides = { nullptr, pRight, pLeft, nullptr };
 			break;
 		case 1:
 			vNeighbour.x++;
-			sTex = { "wall_right","wall_left", "", "" };
+			aSides = { pRight, pLeft, nullptr, nullptr };
 			break;
 		case 2:
 			vNeighbour.y++;
-			sTex = { "wall_left", "", "", "wall_right" };
+			aSides = { pLeft, nullptr, nullptr, pRight };
 			break;
 		case 3:
 			vNeighbour.x--;
-			sTex = { "", "","wall_right","wall_left" };
+			aSides = { nullptr, nullptr, pRight, pLeft };
 			break;
 		}
 
-		int nHeight = GetHeight(vNeighbour);
-		for (int j = nHeight; j < Data.m_nHeigth; ++j)
+		//the corners at the two ends of this edge: ours are i and i+1, the neighbour's at the same places are i+3 and i+2
+		int nNeighbourA = 0, nNeighbourB = 0;
+		if (vNeighbour.x >= 0 && vNeighbour.x < m_vSize.x && vNeighbour.y >= 0 && vNeighbour.y < m_vSize.y)
 		{
+			const STileData& Neighbour = GetTileData(vNeighbour);
+			nNeighbourA = Neighbour.m_aHeights[(i + 3) % 4];
+			nNeighbourB = Neighbour.m_aHeights[(i + 2) % 4];
+		}
+		const int nOwnA = Data.m_aHeights[i];
+		const int nOwnB = Data.m_aHeights[(i + 1) % 4];
+
+		//(the parentheses keep windows.h's min and max macros out)
+		for (int j = (std::min)(nNeighbourA, nNeighbourB); j < (std::max)(nOwnA, nOwnB); ++j)
+		{
+			//no wall where the slopes meet: at least one end has to be open at this level
+			const bool bOpenA = nOwnA > j && nNeighbourA <= j;
+			const bool bOpenB = nOwnB > j && nNeighbourB <= j;
+			if (!bOpenA && !bOpenB) continue;
+
+			//open at one end only: a triangle. Seen from the front, end A is always on the right, end B on the left.
+			//lower: our edge slopes down to the closed end, upper: the neighbour's edge slopes up to it
+			SCliffSide::Sprite SCliffSide::* pPiece = &SCliffSide::m_pFull;
+			if (!bOpenB)
+				pPiece = nOwnB <= j ? &SCliffSide::m_pLowerRight : &SCliffSide::m_pUpperRight;
+			else if (!bOpenA)
+				pPiece = nOwnA <= j ? &SCliffSide::m_pLowerLeft : &SCliffSide::m_pUpperLeft;
+
 			std::vector<std::shared_ptr<CImageSprite>> aSprites;
 			for (int k = 0; k < 4; ++k)
 			{
-				std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
-				pSprite->SetTexture(CTexture::GetTexture(sTex[k]));
-				pSprite->SetSize({ 64,32 });
+				std::shared_ptr<CImageSprite> pSprite = aSides[k] ? aSides[k]->*pPiece : nullptr;
+				if (!pSprite)
+				{
+					pSprite = std::make_shared<CImageSprite>(); //draws nothing
+				}
 				aSprites.push_back(pSprite);
 			}
 			SpriteData.m_aSprites[STileSpriteData::Cliff0 + i].push_back({

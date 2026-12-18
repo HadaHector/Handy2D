@@ -32,11 +32,10 @@ bool CSplashGame::Load()
 	CDataStore::GetInstance().LoadFile("assets/tree.json");
 	CDataStore::GetInstance().LoadFile("assets/grass.json");
 	CDataStore::GetInstance().LoadFile("assets/sand.json");
+	CDataStore::GetInstance().LoadFile("assets/cliff_dirt.json");
 
 	SDLManager::SetClearColor(0, 0, 0, 1);
 	
-	CTexture::LoadTexture("resources/wall_left.png", "wall_left", true);
-	CTexture::LoadTexture("resources/wall_right.png","wall_right", true);
 	CTexture::LoadTexture("resources/box0.png", "box0");
 	CTexture::LoadTexture("resources/box1.png", "box1");
 	CTexture::LoadTexture("resources/box2.png", "box2");
