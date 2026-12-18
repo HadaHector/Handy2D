@@ -57,15 +57,6 @@ ENUM_STRINGS(STileSpriteData::ETileSpriteSlot,
 	{ STileSpriteData::ETileSpriteSlot::Ground, "ground" }
 )
 
-struct SGroundTileSet
-{
-	CAsset* m_pFlat;
-	CAsset* m_pOneDown;
-	CAsset* m_pOneUp;
-	CAsset* m_pUpAndDown;
-	CAsset* m_pUpAndUp;
-};
-
 class CTiledMapRenderer : public CRenderLayer
 {
 public:

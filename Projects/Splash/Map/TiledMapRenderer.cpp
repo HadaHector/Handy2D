@@ -2,7 +2,7 @@
 #include "Handy2D.h"
 #include <cassert>
 #include "SplashGame.h"
-#include "Assets/Assets.h"
+#include "Assets/Asset.h"
 
 namespace
 {

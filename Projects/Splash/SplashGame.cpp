@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <random>
 #include "Map/TiledMapRenderer.h"
-#include "Assets/Assets.h"
+#include "Assets/Asset.h"
 
 const double PI = 3.141592653589793238463;
 

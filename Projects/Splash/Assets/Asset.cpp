@@ -1,4 +1,4 @@
-#include "Assets.h"
+#include "Asset.h"
 #include "IO/IOSprite.h"
 
 REGISTER_IOSCHEMA(CAsset)

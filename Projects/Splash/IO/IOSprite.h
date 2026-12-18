@@ -8,6 +8,7 @@
 //Value kind handler of image sprites: a sprite is stored as the file path of its texture.
 //Reading loads the texture (CTexture::LoadTexture, shared with every other user of the same file)
 //and creates a new sprite sized to it. A null or empty string is a null sprite.
+//The texture keeps its surface: sprites in data files are drawn on the map, and picking them with the mouse reads their pixels.
 struct SIOImageSpriteType : public SIOType
 {
 	using Sprite = std::shared_ptr<CImageSprite>;
@@ -41,7 +42,7 @@ struct SIOImageSpriteType : public SIOType
 			return true;
 		}
 
-		STextureRef Texture = CTexture::LoadTexture(sPath);
+		STextureRef Texture = CTexture::LoadTexture(sPath, "", true);
 		Sprite pSprite = std::make_shared<CImageSprite>();
 		pSprite->SetTexture(Texture);
 		if (Texture)

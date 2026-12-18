@@ -4,7 +4,7 @@
 #include "Data/DataStore.h"
 
 //an asset is a description of an object that can be placed on the map
-//Assets are in the data store (CDataStore), loaded from files like: { "CAsset": { "tree": { ... } } }
+//Assets are in the data store (CDataStore), loaded from files like: { "tree": { "$type": "CAsset", ... } }
 class CAsset
 {
 public:
