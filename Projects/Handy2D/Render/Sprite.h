@@ -48,8 +48,15 @@ public:
 	virtual void SetTexture(STextureRef pTexture);
 	virtual STextureRef GetTexture();
 
+	//tint: the image is multiplied by this color (also the alpha), white leaves it as it is
+	void SetColor(Color color) { m_Color = color; }
+	Color GetColor() const { return m_Color; }
+
 protected:
+	void RenderTexture(SDL_Texture* pTexture, const SDL_Rect& Src, const SDL_Rect& Dest) const; //draws it with the tint
+
 	STextureRef m_pTexture;
+	Color m_Color = { 255,255,255,255 };
 };
 
 POINTER_TYPEDEFS(ImageSprite)

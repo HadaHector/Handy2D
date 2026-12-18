@@ -2,6 +2,7 @@
 #include "Handy2D.h"
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include "SplashGame.h"
 #include "Assets/Asset.h"
 #include "Assets/TileAsset.h"
@@ -12,9 +13,9 @@ namespace
 	std::vector<STileSpriteData::ETileSpriteSlot> g_aSlotRenderOrder[4] =
 	{
 		{ STileSpriteData::Cliff2, STileSpriteData::Cliff1, STileSpriteData::Ground, STileSpriteData::Side3, STileSpriteData::Side0, STileSpriteData::SmallObject0, STileSpriteData::SmallObject3, STileSpriteData::Object, STileSpriteData::SmallObject1, STileSpriteData::SmallObject2, STileSpriteData::Side2, STileSpriteData::Side1 },
-		{ STileSpriteData::Cliff1, STileSpriteData::Cliff0, STileSpriteData::Ground, STileSpriteData::Side2, STileSpriteData::Side3, STileSpriteData::SmallObject1, STileSpriteData::SmallObject0, STileSpriteData::Object, STileSpriteData::SmallObject2, STileSpriteData::SmallObject3, STileSpriteData::Side1, STileSpriteData::Side0 },
+		{ STileSpriteData::Cliff1, STileSpriteData::Cliff0, STileSpriteData::Ground, STileSpriteData::Side2, STileSpriteData::Side3, STileSpriteData::SmallObject3, STileSpriteData::SmallObject2, STileSpriteData::Object, STileSpriteData::SmallObject0, STileSpriteData::SmallObject1, STileSpriteData::Side1, STileSpriteData::Side0 },
 		{ STileSpriteData::Cliff0, STileSpriteData::Cliff3, STileSpriteData::Ground, STileSpriteData::Side1, STileSpriteData::Side2, STileSpriteData::SmallObject2, STileSpriteData::SmallObject1, STileSpriteData::Object, STileSpriteData::SmallObject3, STileSpriteData::SmallObject0, STileSpriteData::Side0, STileSpriteData::Side3 },
-		{ STileSpriteData::Cliff3, STileSpriteData::Cliff2, STileSpriteData::Ground, STileSpriteData::Side0, STileSpriteData::Side1, STileSpriteData::SmallObject3, STileSpriteData::SmallObject2, STileSpriteData::Object, STileSpriteData::SmallObject0, STileSpriteData::SmallObject1, STileSpriteData::Side3, STileSpriteData::Side2 }
+		{ STileSpriteData::Cliff3, STileSpriteData::Cliff2, STileSpriteData::Ground, STileSpriteData::Side0, STileSpriteData::Side1, STileSpriteData::SmallObject1, STileSpriteData::SmallObject0, STileSpriteData::Object, STileSpriteData::SmallObject2, STileSpriteData::SmallObject3, STileSpriteData::Side3, STileSpriteData::Side2 }
 	};
 }
 
@@ -81,9 +82,21 @@ void CTiledMapRenderer::Render()
 				std::vector<SSpriteData>& aTiles = Tile.m_aSprites[g_aSlotRenderOrder[m_nRotation][slot]];
 				for (unsigned int i = 0; i < aTiles.size(); ++i)
 				{
-					Vec vRenderPos = GetTileScreenCoordPixel(IntVec(x * nTilePixels, y * nTilePixels) - m_vCameraPos) + m_Rect.GetSize() / 2;
+					Vec vRenderPos = GetTileRenderPos({ x,y });
 					vRenderPos.y -= aTiles[i].m_nHeight;
 					std::shared_ptr<CImageSprite> pSprite = aTiles[i].m_aSprites[(m_nRotation + aTiles[i].m_nRotation) % (aTiles[i].m_aSprites.size())];
+
+					//small objects stand in the middle of their quarter: the sprite is centered there, its height is measured from there
+					const int nSlot = g_aSlotRenderOrder[m_nRotation][slot];
+					if (nSlot >= STileSpriteData::SmallObject0 && nSlot <= STileSpriteData::SmallObject3)
+					{
+						static const IntVec s_aQuarters[4] = { { 32,8 },{ 48,16 },{ 32,24 },{ 16,16 } }; //back, right, front, left on the screen
+						const IntVec vQuarter = s_aQuarters[(nSlot - STileSpriteData::SmallObject0 + m_nRotation) % 4];
+						vRenderPos.x += vQuarter.x - (int)pSprite->GetSize().x / 2;
+						vRenderPos.y += vQuarter.y;
+					}
+
+					pSprite->SetColor(aTiles[i].m_Color); //always set: the sprite objects are shared between the tiles
 					pSprite->Render(*this, vRenderPos);
 
 					IntRect Rect;
@@ -128,15 +141,8 @@ void CTiledMapRenderer::Update()
 {
 	//if (Input::GetKey(MOUSE_RIGHT).pressed)
 	{
-		if (m_vSelectorPos != IntVec(-1, -1))
-		{
-			if (GetTileData(m_vSelectorPos).m_aSprites[STileSpriteData::Ground].back().m_sData == "selector")
-			{
-				GetTileData(m_vSelectorPos).m_aSprites[STileSpriteData::Ground].pop_back();
-			}			
-		}
-
-		m_vSelectorPos = { -1,-1 };
+		ClearSelector();
+		m_vTileUnderCursor = { -1,-1 };
 
 		if (!CSplashGame::GetInstance()->IsCursorAboveGui() && m_aSpritesUnderCursor.size() > 0)
 		{
@@ -160,24 +166,11 @@ void CTiledMapRenderer::Update()
 				}
 				if (bOk)
 				{
-					m_vSelectorPos = m_aSpritesUnderCursor[i].m_vPos;
-
-					std::shared_ptr<CImageSprite> pSelectorSprite = std::make_shared<CImageSprite>();
-					pSelectorSprite->SetTexture(CTexture::GetTexture("selector"));
-					pSelectorSprite->SetSize({ 64,64 });
-
-					int nHeight = GetTileData(m_vSelectorPos).m_aSprites[STileSpriteData::Ground][0].m_nHeight;
-					SSpriteData Data = { pSelectorSprite, nHeight };
-					Data.m_sData = "selector";
-					GetTileData(m_vSelectorPos).m_aSprites[STileSpriteData::Ground].push_back(Data);
+					m_vTileUnderCursor = m_aSpritesUnderCursor[i].m_vPos;
 					break;
 				}
 			}
 			
-		}
-		else
-		{
-			m_vSelectorPos = { -1,-1 };
 		}
 	}
 
@@ -230,6 +223,27 @@ void CTiledMapRenderer::Update()
 	}
 }
 
+void CTiledMapRenderer::ClearSelector()
+{
+	if (m_vSelectorPos != IntVec(-1, -1))
+	{
+		std::vector<SSpriteData>& aGround = GetTileData(m_vSelectorPos).m_aSprites[STileSpriteData::Ground];
+		if (!aGround.empty() && aGround.back().m_sData == "selector")
+		{
+			aGround.pop_back();
+		}
+	}
+	m_vSelectorPos = { -1,-1 };
+}
+
+void CTiledMapRenderer::SetSelector(IntVec vTile, SSpriteData Sprite)
+{
+	ClearSelector();
+	Sprite.m_sData = "selector";
+	GetTileData(vTile).m_aSprites[STileSpriteData::Ground].push_back(Sprite);
+	m_vSelectorPos = vTile;
+}
+
 void CTiledMapRenderer::SetCamera(IntVec vPos, int nRotation)
 {
 	m_vCameraPos = vPos;
@@ -266,6 +280,11 @@ IntVec CTiledMapRenderer::GetTileScreenCoordPixel(IntVec vPos) const
 	}
 }
 
+IntVec CTiledMapRenderer::GetTileRenderPos(IntVec vTile) const
+{
+	return GetTileScreenCoordPixel(IntVec(vTile.x * nTilePixels, vTile.y * nTilePixels) - m_vCameraPos) + m_Rect.GetSize() / 2;
+}
+
 void CTiledMap::SetSize(IntVec vSize)
 {
 	m_vSize = vSize;
@@ -291,6 +310,7 @@ void CTiledMap::InitTestMap()
 	SetSize(vMapSize);
 	m_aTileTypes = { TDataLink<CTileAsset>("grass"), TDataLink<CTileAsset>("sand") };
 	m_CliffType.SetName("dirt");
+	m_SelectorType.SetName("selector");
 
 	for (int y = 0; y < vMapSize.y; ++y)
 	{
@@ -442,6 +462,151 @@ int CTiledMap::GetHeight(IntVec vPos)
 	return m_aTiles[vPos.y * m_vSize.x + vPos.x].m_nHeigth;
 }
 
+int CTiledMap::GetMiddleHeight(IntVec vPos)
+{
+	const int* aHeights = GetTileData(vPos).m_aHeights;
+
+	//the middle is always on the fold of the tile, same folding as in GetTerrainHit
+	if (aHeights[1] == aHeights[3] && (aHeights[0] != aHeights[2] || aHeights[1] <= aHeights[0]))
+	{
+		return aHeights[1] * 16;
+	}
+	return (aHeights[0] + aHeights[2]) * 8;
+}
+
+int CTiledMap::GetQuarterHeight(IntVec vPos, int nCorner)
+{
+	const int* aHeights = GetTileData(vPos).m_aHeights;
+	const int nOwn = aHeights[nCorner];
+	const int nNextA = aHeights[(nCorner + 1) % 4];
+	const int nNextB = aHeights[(nCorner + 3) % 4];
+	const int nOpposite = aHeights[(nCorner + 2) % 4];
+
+	//same folding as in GetTerrainHit: along the line between the two next corners, or through this one
+	if (nNextA == nNextB && (nOwn != nOpposite || nNextA <= nOwn))
+	{
+		return nOwn * 8 + (nNextA + nNextB) * 4;
+	}
+	return nOwn * 12 + nOpposite * 4;
+}
+
+STerrainHit CTiledMap::GetTerrainHit(IntVec vScreenPos) const
+{
+	const int nRotation = m_Renderer.GetRotation();
+	const IntVec vOrigin = m_Renderer.GetTileRenderPos({ 0,0 });
+
+	auto IsOnMap = [this](IntVec vTile) { return vTile.x >= 0 && vTile.x < m_vSize.x && vTile.y >= 0 && vTile.y < m_vSize.y; };
+
+	//a and b are the tile coordinates as seen in the view: a grows to the lower right, b to the lower left
+	auto ViewToTile = [nRotation](int a, int b) -> IntVec
+	{
+		switch (nRotation)
+		{
+		case 1:  return { b,-a };
+		case 2:  return { -a,-b };
+		case 3:  return { -b,a };
+		default: return { a,b };
+		}
+	};
+
+	//corners in the view, turned into the map's corner numbers
+	const int nBack = (4 - nRotation) % 4;
+	const int nRight = (nBack + 1) % 4;
+	const int nFront = (nBack + 2) % 4;
+	const int nLeft = (nBack + 3) % 4;
+
+	//the screen is made of 32 pixel wide columns, each one shows the left half of some tiles and the right half of others
+	const int nColumn = (int)std::floor((vScreenPos.x - vOrigin.x) / 32.0);
+	const int nColumnX = vScreenPos.x - vOrigin.x - nColumn * 32;
+	const double fT = (nColumnX + 0.5) / 32; //0-1 from the left to the right side of the column
+
+	//go through the tiles of the column from the front to the back, the first hit is the visible one
+	for (int nDepth = m_vSize.x + m_vSize.y; nDepth >= -(m_vSize.x + m_vSize.y); --nDepth)
+	{
+		const bool bLeftHalf = (nDepth - nColumn) % 2 == 0;
+		const int nDiff = bLeftHalf ? nColumn : nColumn - 1;
+		const int a = (nDepth + nDiff) / 2;
+		const int b = (nDepth - nDiff) / 2;
+
+		const IntVec vTile = ViewToTile(a, b);
+		if (!IsOnMap(vTile)) continue;
+
+		const int* aHeights = m_aTiles[vTile.y * m_vSize.x + vTile.x].m_aHeights;
+		const int nTileY = vOrigin.y + nDepth * 16;
+
+		//screen y of the corners
+		const int nBackY = nTileY - aHeights[nBack] * 16;
+		const int nRightY = nTileY + 16 - aHeights[nRight] * 16;
+		const int nFrontY = nTileY + 32 - aHeights[nFront] * 16;
+		const int nLeftY = nTileY + 16 - aHeights[nLeft] * 16;
+
+		//y of the line between two corners in this pixel column
+		auto Line = [fT](int nFromY, int nToY) { return nFromY + (nToY - nFromY) * fT; };
+
+		const double fTop = bLeftHalf ? Line(nLeftY, nBackY) : Line(nBackY, nRightY);
+		const double fBottom = bLeftHalf ? Line(nLeftY, nFrontY) : Line(nFrontY, nRightY);
+
+		STerrainHit Hit;
+		Hit.m_vTile = vTile;
+
+		//the ground, the edges are rounded like in the tile masks
+		if (vScreenPos.y >= std::floor(fTop) && vScreenPos.y < std::floor(fBottom))
+		{
+			//0 in the middle of the tile, 1 at the left and right corners
+			const double fSide = bLeftHalf ? 1 - fT : fT;
+
+			//where the line between the left and right corners is in this pixel column
+			double fMiddle = (fTop + fBottom) / 2;
+			if (nLeftY == nRightY && (aHeights[nBack] != aHeights[nFront] || aHeights[nLeft] <= aHeights[nBack]))
+			{
+				fMiddle = nLeftY; //the tile is folded along that line
+			}
+
+			//depth inside the tile: 0 at the back corner, 1 on the middle line, 2 at the front corner
+			const double fY = vScreenPos.y + 0.5;
+			double fDepth;
+			if (fY < fMiddle)
+				fDepth = 1 - (1 - fSide) * (fMiddle - fY) / (fMiddle - fTop);
+			else if (fBottom > fMiddle)
+				fDepth = 1 + (1 - fSide) * (fY - fMiddle) / (fBottom - fMiddle);
+			else
+				fDepth = 1;
+
+			if (fDepth < 1 - fSide)
+				Hit.m_nCorner = nBack;
+			else if (fDepth > 1 + fSide)
+				Hit.m_nCorner = nFront;
+			else
+				Hit.m_nCorner = bLeftHalf ? nLeft : nRight;
+			return Hit;
+		}
+
+		//the cliff below it, down to the edge of the neighbour in front (the outside of the map is at height 0)
+		const IntVec vNeighbour = bLeftHalf ? ViewToTile(a, b + 1) : ViewToTile(a + 1, b);
+		int nNeighbourLeft = 0, nNeighbourRight = 0;
+		if (IsOnMap(vNeighbour))
+		{
+			const int* aNeighbourHeights = m_aTiles[vNeighbour.y * m_vSize.x + vNeighbour.x].m_aHeights;
+			nNeighbourLeft = aNeighbourHeights[bLeftHalf ? nBack : nLeft];
+			nNeighbourRight = aNeighbourHeights[bLeftHalf ? nRight : nBack];
+		}
+		const double fCliffBottom = bLeftHalf
+			? Line(nTileY + 16 - nNeighbourLeft * 16, nTileY + 32 - nNeighbourRight * 16)
+			: Line(nTileY + 32 - nNeighbourLeft * 16, nTileY + 16 - nNeighbourRight * 16);
+
+		if (vScreenPos.y >= std::floor(fBottom) && vScreenPos.y < std::floor(fCliffBottom))
+		{
+			if (bLeftHalf)
+				Hit.m_nCorner = fT < 0.5 ? nLeft : nFront;
+			else
+				Hit.m_nCorner = fT < 0.5 ? nFront : nRight;
+			return Hit;
+		}
+	}
+
+	return STerrainHit();
+}
+
 void CTiledMap::UpdateTerrainSprites(IntRect vArea)
 {
 	for (int y = 0; y < vArea.GetSize().y; ++y)
@@ -457,13 +622,8 @@ void CTiledMap::UpdateTerrainSprites(IntRect vArea)
 	}
 }
 
-void CTiledMap::UpdateTerrainSprites(IntVec vPos)
+SSpriteData CTiledMap::GetGroundSprite(const CTileAsset& Asset, const STileData& Data) const
 {
-	STileData& Data = GetTileData(vPos);
-	STileSpriteData& SpriteData = m_Renderer.GetTileData(vPos);
-
-	//maga a terep
-
 	unsigned char flags = 0x00000000;
 	unsigned char nLow = 0, nHigh = 0;
 	//0-3 bit: is lower, 4-7 bit is higher
@@ -481,42 +641,91 @@ void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 		}
 	}
 
+	const CTileAsset::SpriteList* pSprites = nullptr;
+	int nRot = 0;
+	
+	switch (flags)
+	{
+	case 0b00000000: pSprites = &Asset.GetFlat(); nRot = 0; break;
+	case 0b00001000: pSprites = &Asset.GetOneUp(); nRot = 0; break;
+	case 0b00000100: pSprites = &Asset.GetOneUp(); nRot = 1; break;
+	case 0b00000010: pSprites = &Asset.GetOneUp(); nRot = 2; break;
+	case 0b00000001: pSprites = &Asset.GetOneUp(); nRot = 3; break;
+	case 0b00001100: pSprites = &Asset.GetSlope(); nRot = 0; break;
+	case 0b00000110: pSprites = &Asset.GetSlope(); nRot = 1; break;
+	case 0b00000011: pSprites = &Asset.GetSlope(); nRot = 2; break;
+	case 0b00001001: pSprites = &Asset.GetSlope(); nRot = 3; break;
+	case 0b00001010: pSprites = &Asset.GetValley(); nRot = 0; break;
+	case 0b00000101: pSprites = &Asset.GetValley(); nRot = 1; break;
+	case 0b10000000: pSprites = &Asset.GetOneDown(); nRot = 0; break;
+	case 0b01000000: pSprites = &Asset.GetOneDown(); nRot = 1; break;
+	case 0b00100000: pSprites = &Asset.GetOneDown(); nRot = 2; break;
+	case 0b00010000: pSprites = &Asset.GetOneDown(); nRot = 3; break;
+	case 0b10000010: pSprites = &Asset.GetOneUpOneDown(); nRot = 0; break;
+	case 0b01000001: pSprites = &Asset.GetOneUpOneDown(); nRot = 1; break;
+	case 0b00101000: pSprites = &Asset.GetOneUpOneDown(); nRot = 2; break;
+	case 0b00010100: pSprites = &Asset.GetOneUpOneDown(); nRot = 3; break;
+	}
+
+	const int nHeight = Data.m_nHeigth * 16 + 16;
+	return pSprites ? SSpriteData(*pSprites, nHeight, nRot) : SSpriteData(CTileAsset::SpriteList(), nHeight);
+}
+
+void CTiledMap::UpdateSelector(IntVec vTile, int nCorner)
+{
+	m_Renderer.ClearSelector();
+	if (vTile == IntVec(-1, -1)) return;
+
+	const Color SelectorColor = { 230,230,230,255 }; //the images are white
+
+	const STileData& Data = GetTileData(vTile);
+	if (nCorner == -1)
+	{
+		const CTileAsset* pSelector = m_SelectorType.Get();
+		if (!pSelector) return;
+		SSpriteData Sprite = GetGroundSprite(*pSelector, Data);
+		if (!Sprite.m_aSprites.empty())
+		{
+			Sprite.m_Color = SelectorColor;
+			m_Renderer.SetSelector(vTile, Sprite);
+		}
+		return;
+	}
+
+	//the quarters are the back, right, front and left one on the screen, so the corner is simply their rotation
+	std::vector<std::shared_ptr<CImageSprite>> aSprites;
+	for (int i = 0; i < 4; ++i)
+	{
+		std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
+		pSprite->SetTexture(CTexture::GetTexture("selector_quarter" + std::to_string(i)));
+		pSprite->SetSize({ 64,64 });
+		aSprites.push_back(pSprite);
+	}
+	//they are flat: on a slope they are at the height of the middle of the quarter, rounded up to half a level,
+	//so the tile in front doesn't cover them
+	const int nHeight = (int)std::ceil(GetQuarterHeight(vTile, nCorner) / 8.0) * 8;
+	SSpriteData Sprite(aSprites, nHeight + 16, nCorner);
+	Sprite.m_Color = SelectorColor;
+	m_Renderer.SetSelector(vTile, Sprite);
+}
+
+void CTiledMap::UpdateTerrainSprites(IntVec vPos)
+{
+	STileData& Data = GetTileData(vPos);
+	STileSpriteData& SpriteData = m_Renderer.GetTileData(vPos);
+
+	//maga a terep
 
 	assert(Data.m_nTileType < m_aTileTypes.size() && "UpdateTerrainSprites: tile type is not in the map's list");
 	if (Data.m_nTileType >= m_aTileTypes.size()) return;
 	const CTileAsset* pTile = m_aTileTypes[Data.m_nTileType].Get();
 	if (!pTile) return;
 
-	const CTileAsset::SpriteList* pSprites = nullptr;
-	int nRot = 0;
-	
-	switch (flags)
-	{
-	case 0b00000000: pSprites = &pTile->GetFlat(); nRot = 0; break;
-	case 0b00001000: pSprites = &pTile->GetOneUp(); nRot = 0; break;
-	case 0b00000100: pSprites = &pTile->GetOneUp(); nRot = 1; break;
-	case 0b00000010: pSprites = &pTile->GetOneUp(); nRot = 2; break;
-	case 0b00000001: pSprites = &pTile->GetOneUp(); nRot = 3; break;
-	case 0b00001100: pSprites = &pTile->GetSlope(); nRot = 0; break;
-	case 0b00000110: pSprites = &pTile->GetSlope(); nRot = 1; break;
-	case 0b00000011: pSprites = &pTile->GetSlope(); nRot = 2; break;
-	case 0b00001001: pSprites = &pTile->GetSlope(); nRot = 3; break;
-	case 0b00001010: pSprites = &pTile->GetValley(); nRot = 0; break;
-	case 0b00000101: pSprites = &pTile->GetValley(); nRot = 1; break;
-	case 0b10000000: pSprites = &pTile->GetOneDown(); nRot = 0; break;
-	case 0b01000000: pSprites = &pTile->GetOneDown(); nRot = 1; break;
-	case 0b00100000: pSprites = &pTile->GetOneDown(); nRot = 2; break;
-	case 0b00010000: pSprites = &pTile->GetOneDown(); nRot = 3; break;
-	case 0b10000010: pSprites = &pTile->GetOneUpOneDown(); nRot = 0; break;
-	case 0b01000001: pSprites = &pTile->GetOneUpOneDown(); nRot = 1; break;
-	case 0b00101000: pSprites = &pTile->GetOneUpOneDown(); nRot = 2; break;
-	case 0b00010100: pSprites = &pTile->GetOneUpOneDown(); nRot = 3; break;
-	}
-
 	SpriteData.m_aSprites[STileSpriteData::Ground].clear();
-	if (pSprites)
+	SSpriteData Ground = GetGroundSprite(*pTile, Data);
+	if (!Ground.m_aSprites.empty())
 	{
-		SpriteData.m_aSprites[STileSpriteData::Ground].push_back({ *pSprites, Data.m_nHeigth * 16 + 16, nRot });
+		SpriteData.m_aSprites[STileSpriteData::Ground].push_back(Ground);
 	}
 
 	//a cliff
@@ -599,36 +808,53 @@ void CTiledMap::Update()
 {
 	m_Renderer.Update();
 
+	//the terrain tools and small objects aim at the ground itself, whatever is standing in front of it
+	const bool bTerrainTool = m_eMode == EInteraction_TerrainUp || m_eMode == EInteraction_TerrainDown;
+	const bool bSmallObject = m_eMode == EInteraction_ObjectBuild && m_pAssetToBuild && m_pAssetToBuild->GetSpriteSlot() == STileSpriteData::SmallObject0;
+	STerrainHit Hit;
+	if (bTerrainTool || bSmallObject)
+	{
+		if (!CSplashGame::GetInstance()->IsCursorAboveGui())
+		{
+			Hit = GetTerrainHit(Input::GetMousePos());
+		}
+	}
+	else
+	{
+		Hit.m_vTile = m_Renderer.GetTileUnderCursor();
+	}
+	UpdateSelector(Hit.m_vTile, bSmallObject ? Hit.m_nCorner : -1);
+
 	if (Input::GetKey(MOUSE_LEFT).pressed)
 	{
-		if (m_Renderer.GetSelectorPos() != IntVec(-1, -1))
+		if (Hit.m_vTile != IntVec(-1, -1))
 		{
 			if (m_eMode == EInteraction_ObjectBuild)
 			{
-				CreateObject(m_pAssetToBuild, m_Renderer.GetSelectorPos());
+				CreateObject(m_pAssetToBuild, Hit.m_vTile, 0, -1, Hit.m_nCorner);
 			}
 			if (m_eMode == EInteraction_TerrainUp)
 			{
-				GetTileData(m_Renderer.GetSelectorPos()).m_nHeigth++;
+				GetTileData(Hit.m_vTile).m_nHeigth++;
 				for (int i = 0; i < 4; ++i)
 				{
-					GetTileData(m_Renderer.GetSelectorPos()).m_aHeights[i]++;
+					GetTileData(Hit.m_vTile).m_aHeights[i]++;
 				}
 				IntRect Rect;
-				Rect.SetPos(m_Renderer.GetSelectorPos());
+				Rect.SetPos(Hit.m_vTile);
 				Rect.SetSize({ 1,1 });
 				Rect.Expand(1);
 				UpdateTerrainSprites(Rect);
 			}
 			if (m_eMode == EInteraction_TerrainDown)
 			{
-				GetTileData(m_Renderer.GetSelectorPos()).m_nHeigth--;
+				GetTileData(Hit.m_vTile).m_nHeigth--;
 				for (int i = 0; i < 4; ++i)
 				{
-					GetTileData(m_Renderer.GetSelectorPos()).m_aHeights[i]--;
+					GetTileData(Hit.m_vTile).m_aHeights[i]--;
 				}
 				IntRect Rect;
-				Rect.SetPos(m_Renderer.GetSelectorPos());
+				Rect.SetPos(Hit.m_vTile);
 				Rect.SetSize({ 1,1 });
 				Rect.Expand(1);
 				UpdateTerrainSprites(Rect);
@@ -637,13 +863,15 @@ void CTiledMap::Update()
 	}
 }
 
-void CTiledMap::CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation, int nHeight)
+void CTiledMap::CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation, int nHeight, int nCorner)
 {
 	if (!pAsset) return;
 
+	const bool bSmallObject = pAsset->GetSpriteSlot() == STileSpriteData::SmallObject0;
+
 	if (nHeight == -1)
 	{
-		nHeight = GetHeight(vPos) * 16;
+		nHeight = bSmallObject ? GetQuarterHeight(vPos, nCorner) : GetMiddleHeight(vPos);
 	}
 
 	if (pAsset->GetSpriteSlot() == STileSpriteData::Object)
@@ -652,6 +880,13 @@ void CTiledMap::CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation, i
 		Data.m_nHeight += nHeight;
 		Data.m_nRotation = nRotation;
 		m_Renderer.AddSprite(vPos, STileSpriteData::Object, Data);
+	}
+	else if (bSmallObject)
+	{
+		SSpriteData Data = pAsset->GetSpriteData();
+		Data.m_nHeight += nHeight;
+		Data.m_nRotation = nRotation;
+		m_Renderer.AddSprite(vPos, (STileSpriteData::ETileSpriteSlot)(STileSpriteData::SmallObject0 + nCorner), Data);
 	}
 	//todo else others
 }

@@ -30,8 +30,10 @@ bool CSplashGame::Load()
 	Time::target_fps = 120;
 
 	CDataStore::GetInstance().LoadFile("assets/tree.json");
+	CDataStore::GetInstance().LoadFile("assets/bush.json");
 	CDataStore::GetInstance().LoadFile("assets/grass.json");
 	CDataStore::GetInstance().LoadFile("assets/sand.json");
+	CDataStore::GetInstance().LoadFile("assets/selector.json");
 	CDataStore::GetInstance().LoadFile("assets/cliff_dirt.json");
 
 	SDLManager::SetClearColor(0, 0, 0, 1);
@@ -45,7 +47,11 @@ bool CSplashGame::Load()
 	CTexture::LoadTexture("resources/fence2.png", "fence2");
 	CTexture::LoadTexture("resources/fence3.png", "fence3");
 
-	CTexture::LoadTexture("resources/selector.png", "selector", true);
+	for (int i = 0; i < 4; ++i)
+	{
+		const std::string sName = "selector_quarter" + std::to_string(i);
+		CTexture::LoadTexture("resources/" + sName + ".png", sName, true);
+	}
 
 	/*
 	for (int i = 1; i <= 19; ++i)
@@ -93,15 +99,29 @@ bool CSplashGame::Load()
 	}
 
 	{
-		std::shared_ptr<CGuiImage> pPlantButton = PNEW(CGuiImage);
-		pPlantButton->SetImage("resources/gui/build_plant.png");
-		pPlantButton->AddClickEventListener([&](SClickEvent& Event) {
+		std::shared_ptr<CGuiImage> pTreeButton = PNEW(CGuiImage);
+		pTreeButton->SetImage("resources/gui/build_tree.png");
+		pTreeButton->AddClickEventListener([&](SClickEvent& Event) {
+			m_pTiledMap->SetObjectToBuild(CDataStore::GetInstance().Get<CAsset>("tree"));
 			m_pTiledMap->SetInteractionMode(EInteraction_ObjectBuild);
 			Event.m_bPropagation = false;
 		});
-		pPlantButton->SetSize({ 32,32 });
-		pPlantButton->SetPosition({ 64,0 });
-		m_pGui->GetRootElement()->AddChild(pPlantButton);
+		pTreeButton->SetSize({ 32,32 });
+		pTreeButton->SetPosition({ 64,0 });
+		m_pGui->GetRootElement()->AddChild(pTreeButton);
+	}
+
+	{
+		std::shared_ptr<CGuiImage> pBushButton = PNEW(CGuiImage);
+		pBushButton->SetImage("resources/gui/build_bush.png");
+		pBushButton->AddClickEventListener([&](SClickEvent& Event) {
+			m_pTiledMap->SetObjectToBuild(CDataStore::GetInstance().Get<CAsset>("bush"));
+			m_pTiledMap->SetInteractionMode(EInteraction_ObjectBuild);
+			Event.m_bPropagation = false;
+		});
+		pBushButton->SetSize({ 32,32 });
+		pBushButton->SetPosition({ 96,0 });
+		m_pGui->GetRootElement()->AddChild(pBushButton);
 	}
 
 	return true;

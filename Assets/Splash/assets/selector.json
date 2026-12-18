@@ -1,0 +1,36 @@
+{
+	"selector": {
+		"$type": "CTileAsset",
+		"flat": [
+			"resources/tiles/selector/0001.png"
+		],
+		"oneup": [
+			"resources/tiles/selector/0007.png",
+			"resources/tiles/selector/0008.png",
+			"resources/tiles/selector/0009.png",
+			"resources/tiles/selector/0006.png"
+		],
+		"onedown": [
+			"resources/tiles/selector/0003.png",
+			"resources/tiles/selector/0004.png",
+			"resources/tiles/selector/0005.png",
+			"resources/tiles/selector/0002.png"
+		],
+		"oneuponedown": [
+			"resources/tiles/selector/0013.png",
+			"resources/tiles/selector/0010.png",
+			"resources/tiles/selector/0011.png",
+			"resources/tiles/selector/0012.png"
+		],
+		"slope": [
+			"resources/tiles/selector/0015.png",
+			"resources/tiles/selector/0016.png",
+			"resources/tiles/selector/0017.png",
+			"resources/tiles/selector/0014.png"
+		],
+		"valley": [
+			"resources/tiles/selector/0018.png",
+			"resources/tiles/selector/0019.png"
+		]
+	}
+}

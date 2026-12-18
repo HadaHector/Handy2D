@@ -47,8 +47,27 @@ void CImageSprite::Render(const CRenderLayer& Layer, Vec vOffset)
 	Src.w = (int)(Result.w * (vOriginalSize.x / m_Size.x));
 	Src.h = (int)(Result.h * (vOriginalSize.y / m_Size.y));
 
-	SDL_RenderCopy(SDLManager::Instance.GetRenderer(), pData, &Src, &Result);
+	RenderTexture(pData, Src, Result);
 	SDLManager::drawnum++;
+}
+
+void CImageSprite::RenderTexture(SDL_Texture* pTexture, const SDL_Rect& Src, const SDL_Rect& Dest) const
+{
+	const bool bTinted = m_Color.r != 255 || m_Color.g != 255 || m_Color.b != 255 || m_Color.a != 255;
+	if (bTinted)
+	{
+		SDL_SetTextureColorMod(pTexture, m_Color.r, m_Color.g, m_Color.b);
+		SDL_SetTextureAlphaMod(pTexture, m_Color.a);
+	}
+
+	SDL_RenderCopy(SDLManager::Instance.GetRenderer(), pTexture, &Src, &Dest);
+
+	if (bTinted)
+	{
+		//SDL keeps the tint in the texture, and other sprites use the same one
+		SDL_SetTextureColorMod(pTexture, 255, 255, 255);
+		SDL_SetTextureAlphaMod(pTexture, 255);
+	}
 }
 
 void CImageSprite::SetTexture(STextureRef pTexture)
@@ -108,7 +127,7 @@ void CAnimSprite::Render(const CRenderLayer& Layer, Vec vOffset)
 	Src.h = (int)(FromRect.h * (Result.h / m_Size.y));
 
 
-	SDL_RenderCopy(SDLManager::Instance.GetRenderer(), pData, &Src, &Result);
+	RenderTexture(pData, Src, Result);
 	SDLManager::drawnum++;
 
 }

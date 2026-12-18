@@ -74,7 +74,18 @@ void CTexture::Load(bool bKeepSurface)
 			//Get rid of old loaded surface
 			SDL_FreeSurface(m_pSurface);
 			m_pSurface = nullptr;
-		}	
+		}
+		else
+		{
+			//GetPixel needs 4 bytes per pixel in RGBA order, but the file can be anything (palette, RGB...)
+			SDL_Surface* pConverted = SDL_ConvertSurfaceFormat(m_pSurface, SDL_PIXELFORMAT_RGBA32, 0);
+			if (pConverted == nullptr)
+			{
+				printf("Unable to convert %s to 32 bit! SDL Error: %s\n", m_sFilePath.c_str(), SDL_GetError());
+			}
+			SDL_FreeSurface(m_pSurface);
+			m_pSurface = pConverted;
+		}
 	}
 }
 

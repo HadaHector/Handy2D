@@ -28,6 +28,7 @@ struct SSpriteData
 	int m_nHeight;
 	int m_nRotation;
 	std::string m_sData;
+	Color m_Color = { 255,255,255,255 }; //tint, white leaves the sprite as it is
 };
 
 struct STileSpriteData
@@ -36,7 +37,7 @@ struct STileSpriteData
 	{
 		Ground,
 		Object,
-		SmallObject0,
+		SmallObject0, //one for each quarter of the tile, numbered by its corner
 		SmallObject1,
 		SmallObject2,
 		SmallObject3,
@@ -73,6 +74,8 @@ public:
 	void SetCamera(IntVec vPos, int nRotation);
 	IntVec GetTileScreenCoord(IntVec vPos) const;
 	IntVec GetTileScreenCoordPixel(IntVec vPos) const;
+	IntVec GetTileRenderPos(IntVec vTile) const; //where the tile's 64 wide sprites go on the screen, at height 0
+	int GetRotation() const { return m_nRotation; }
 
 	virtual void Render() override;
 	virtual void HandleEvents() override;
@@ -81,6 +84,10 @@ public:
 	STileSpriteData& GetTileData(IntVec vPos);
 
 	IntVec GetSelectorPos() const { return m_vSelectorPos; }
+	void SetSelector(IntVec vTile, SSpriteData Sprite); //draws the sprite on the ground of the tile, replaces the previous selector
+	void ClearSelector();
+
+	IntVec GetTileUnderCursor() const { return m_vTileUnderCursor; } //the tile of the topmost sprite at the mouse, {-1,-1}: none
 
 	void Update();
 private:
@@ -100,6 +107,7 @@ private:
 	};
 	std::vector<SSpriteBinding> m_aSpritesUnderCursor;
 	IntVec m_vSelectorPos = { -1,-1 };
+	IntVec m_vTileUnderCursor = { -1,-1 };
 };
 
 
@@ -108,6 +116,13 @@ struct STileData
 	int m_nHeigth;
 	int m_aHeights[4];
 	uint8_t m_nTileType = 0; //index into CTiledMap::m_aTileTypes
+};
+
+//the terrain under a point of the screen
+struct STerrainHit
+{
+	IntVec m_vTile = { -1,-1 }; //{-1,-1}: no terrain there
+	int m_nCorner = -1; //the nearest corner of the tile, numbered like STileData::m_aHeights in every view rotation
 };
 
 enum EInteractionMode
@@ -131,23 +146,35 @@ public:
 	
 	STileData& GetTileData(IntVec vPos);
 	int GetHeight(IntVec vPos);
+	int GetMiddleHeight(IntVec vPos); //height of the ground in the middle of the tile, in pixels
+	int GetQuarterHeight(IntVec vPos, int nCorner); //height of the ground in the middle of a quarter, in pixels
+
+	//Finds the terrain at a screen position. Only looks at the ground and the cliffs, so objects never cover it.
+	//A cliff counts as part of the tile above it, with the nearer corner of that edge.
+	STerrainHit GetTerrainHit(IntVec vScreenPos) const;
 
 	void InitTestMap();
 	void UpdateTerrainSprites(IntVec vPos);
 	void UpdateTerrainSprites(IntRect vArea);
 	void Update();
 
-	void CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation = 0, int nHeight = -1);
+	//nCorner: which quarter of the tile gets it, only used by small objects
+	void CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation = 0, int nHeight = -1, int nCorner = 0);
 	void SetObjectToBuild(const CAsset* pAsset);
 
 	void SetInteractionMode(EInteractionMode eMode);
 
 private:
+	//the sprite of a tile look that fits the shape of the tile, no sprites in it if there is none
+	SSpriteData GetGroundSprite(const CTileAsset& Asset, const STileData& Data) const;
+	void UpdateSelector(IntVec vTile, int nCorner); //tile {-1,-1}: no selector, corner -1: the whole tile, 0-3: only that quarter
+
 	IntVec m_vSize;
 	std::vector<STileData> m_aTiles;
 	//the ground types used on this map, the tiles refer to them by index (STileData::m_nTileType)
 	std::vector<TDataLink<CTileAsset>> m_aTileTypes;
 	TDataLink<CCliffAsset> m_CliffType;
+	TDataLink<CTileAsset> m_SelectorType;
 	const CAsset* m_pAssetToBuild;
 	EInteractionMode m_eMode = EInteraction_Select;
 };
