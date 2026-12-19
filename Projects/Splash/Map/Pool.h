@@ -32,6 +32,8 @@ public:
 	bool CanChangeTiles() const { return m_eState == EPoolState::Empty; }
 	const std::vector<IntVec>& GetTiles() const { return m_aTiles; }
 	void AddTile(IntVec vPos) { m_aTiles.push_back(vPos); }
+	void RemoveTile(IntVec vPos);
+	bool IsConnectedWithout(IntVec vPos) const; //would the pool stay in one piece without this tile?
 
 	void StartFilling();
 	void StartDraining();

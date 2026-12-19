@@ -11,6 +11,36 @@ CPool::CPool(int nID, uint8_t nPoolType)
 {
 }
 
+void CPool::RemoveTile(IntVec vPos)
+{
+	m_aTiles.erase(std::remove(m_aTiles.begin(), m_aTiles.end(), vPos), m_aTiles.end());
+}
+
+bool CPool::IsConnectedWithout(IntVec vPos) const
+{
+	std::vector<IntVec> aRest = m_aTiles;
+	aRest.erase(std::remove(aRest.begin(), aRest.end(), vPos), aRest.end());
+	if (aRest.empty()) return true;
+
+	//goes from tile to tile from the first one, and takes out everything it reaches
+	std::vector<IntVec> aReached = { aRest.back() };
+	aRest.pop_back();
+	for (size_t n = 0; n < aReached.size(); ++n)
+	{
+		const IntVec vTile = aReached[n];
+		for (const IntVec& vDirection : { IntVec(0,-1), IntVec(1,0), IntVec(0,1), IntVec(-1,0) })
+		{
+			auto it = std::find(aRest.begin(), aRest.end(), vTile + vDirection);
+			if (it != aRest.end())
+			{
+				aReached.push_back(*it);
+				aRest.erase(it);
+			}
+		}
+	}
+	return aRest.empty();
+}
+
 void CPool::StartFilling()
 {
 	if (m_eState == EPoolState::Empty || m_eState == EPoolState::Draining)

@@ -32,6 +32,9 @@ public:
 
 	static STextureRef LoadTexture(const std::string& sFilePath, const std::string& sName = "", bool bKeepSurface = false);
 	static STextureRef AddSurface(SDL_Surface* pSurface, const std::string& sName);
+	//A light grey version of a texture: it keeps the shading and the alpha, and it can be tinted to any color.
+	//Only works if the original was loaded with bKeepSurface, otherwise the result is empty. Use DelTexture when it isn't needed anymore.
+	static STextureRef AddGreyCopy(STextureRef Original, const std::string& sName);
 	static void UnloadTextures();
 	static STextureRef GetTexture(const std::string& sName);
 	static bool DelTexture(const std::string& sName);

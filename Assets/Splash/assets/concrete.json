@@ -1,0 +1,15 @@
+{
+	"concrete": {
+		"$type": "CSupportAsset",
+		"flat": { "image": "resources/supports/concrete.png", "rect": [0, 0, 64, 64] },
+		"slope": [
+			{ "image": "resources/supports/concrete.png", "rect": [64, 0, 64, 64] },
+			{ "image": "resources/supports/concrete.png", "rect": [128, 0, 64, 64] },
+			{ "image": "resources/supports/concrete.png", "rect": [192, 0, 64, 64] },
+			{ "image": "resources/supports/concrete.png", "rect": [256, 0, 64, 64] }
+		],
+		"pillar": { "image": "resources/supports/concrete.png", "rect": [320, 0, 16, 16] },
+		"pillarfoot": { "image": "resources/supports/concrete.png", "rect": [344, 0, 26, 17] },
+		"railing": "fence"
+	}
+}

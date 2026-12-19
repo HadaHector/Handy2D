@@ -1,0 +1,19 @@
+{
+	"wooden": {
+		"$type": "CSupportAsset",
+		"flat": { "image": "resources/supports/wooden.png", "rect": [0, 0, 64, 64] },
+		"slope": [
+			{ "image": "resources/supports/wooden.png", "rect": [64, 0, 64, 64] },
+			{ "image": "resources/supports/wooden.png", "rect": [128, 0, 64, 64] },
+			{ "image": "resources/supports/wooden.png", "rect": [192, 0, 64, 64] },
+			{ "image": "resources/supports/wooden.png", "rect": [256, 0, 64, 64] }
+		],
+		"leg": { "image": "resources/supports/wooden.png", "rect": [320, 0, 6, 16] },
+		"legfoot": { "image": "resources/supports/wooden.png", "rect": [328, 0, 10, 9] },
+		"braces": [
+			{ "image": "resources/supports/wooden.png", "rect": [344, 0, 22, 28] },
+			{ "image": "resources/supports/wooden.png", "rect": [368, 0, 22, 28] }
+		],
+		"railing": "fence"
+	}
+}

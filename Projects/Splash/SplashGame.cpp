@@ -7,8 +7,8 @@
 #include <random>
 #include "Map/TiledMapRenderer.h"
 #include "Assets/Asset.h"
-#include "Assets/EdgeAsset.h"
 #include "Gui/PoolWindow.h"
+#include "Gui/Toolbar.h"
 
 const double PI = 3.141592653589793238463;
 
@@ -35,6 +35,8 @@ bool CSplashGame::Load()
 	CDataStore::GetInstance().LoadFile("assets/bush.json");
 	CDataStore::GetInstance().LoadFile("assets/fence.json");
 	CDataStore::GetInstance().LoadFile("assets/path.json");
+	CDataStore::GetInstance().LoadFile("assets/wooden.json");
+	CDataStore::GetInstance().LoadFile("assets/concrete.json");
 	CDataStore::GetInstance().LoadFile("assets/testpool.json");
 	CDataStore::GetInstance().LoadFile("assets/grass.json");
 	CDataStore::GetInstance().LoadFile("assets/sand.json");
@@ -92,123 +94,11 @@ bool CSplashGame::Load()
 	m_pTiledMap->m_Renderer.SetCamera({ 0,0 }, 0);
 
 	m_pTiledMap->InitTestMap();
-	m_pTiledMap->SetObjectToBuild(CDataStore::GetInstance().Get<CAsset>("tree"));
 
 	m_pGui = new CGuiLayer(IntRect(0, 0, 1024, 512));
 	SDLManager::Instance.AddLayer(m_pGui);
 
-	{
-		std::shared_ptr<CGuiImage> pTerrainUpButton = PNEW(CGuiImage);
-		pTerrainUpButton->SetImage("resources/gui/terrain_move_up.png");
-		pTerrainUpButton->AddClickEventListener([&](SClickEvent& Event) {
-			m_pTiledMap->SetInteractionMode(EInteraction_TerrainUp);
-			Event.m_bPropagation = false;
-		});
-		pTerrainUpButton->SetSize({ 32,32 });
-		pTerrainUpButton->SetPosition({ 0,0 });
-		m_pGui->GetRootElement()->AddChild(pTerrainUpButton);
-	}
-
-	{
-		std::shared_ptr<CGuiImage> pTerrainDownButton = PNEW(CGuiImage);
-		pTerrainDownButton->SetImage("resources/gui/terrain_move_down.png");
-		pTerrainDownButton->AddClickEventListener([&](SClickEvent& Event) {
-			m_pTiledMap->SetInteractionMode(EInteraction_TerrainDown);
-			Event.m_bPropagation = false;
-		});
-		pTerrainDownButton->SetSize({ 32,32 });
-		pTerrainDownButton->SetPosition({ 32,0 });
-		m_pGui->GetRootElement()->AddChild(pTerrainDownButton);
-	}
-
-	{
-		std::shared_ptr<CGuiImage> pTreeButton = PNEW(CGuiImage);
-		pTreeButton->SetImage("resources/gui/build_tree.png");
-		pTreeButton->AddClickEventListener([&](SClickEvent& Event) {
-			m_pTiledMap->SetObjectToBuild(CDataStore::GetInstance().Get<CAsset>("tree"));
-			m_pTiledMap->SetInteractionMode(EInteraction_ObjectBuild);
-			Event.m_bPropagation = false;
-		});
-		pTreeButton->SetSize({ 32,32 });
-		pTreeButton->SetPosition({ 64,0 });
-		m_pGui->GetRootElement()->AddChild(pTreeButton);
-	}
-
-	{
-		std::shared_ptr<CGuiImage> pBushButton = PNEW(CGuiImage);
-		pBushButton->SetImage("resources/gui/build_bush.png");
-		pBushButton->AddClickEventListener([&](SClickEvent& Event) {
-			m_pTiledMap->SetObjectToBuild(CDataStore::GetInstance().Get<CAsset>("bush"));
-			m_pTiledMap->SetInteractionMode(EInteraction_ObjectBuild);
-			Event.m_bPropagation = false;
-		});
-		pBushButton->SetSize({ 32,32 });
-		pBushButton->SetPosition({ 96,0 });
-		m_pGui->GetRootElement()->AddChild(pBushButton);
-	}
-
-	{
-		std::shared_ptr<CGuiImage> pWaterUpButton = PNEW(CGuiImage);
-		pWaterUpButton->SetImage("resources/gui/water_move_up.png");
-		pWaterUpButton->AddClickEventListener([&](SClickEvent& Event) {
-			m_pTiledMap->SetInteractionMode(EInteraction_WaterUp);
-			Event.m_bPropagation = false;
-		});
-		pWaterUpButton->SetSize({ 32,32 });
-		pWaterUpButton->SetPosition({ 128,0 });
-		m_pGui->GetRootElement()->AddChild(pWaterUpButton);
-	}
-
-	{
-		std::shared_ptr<CGuiImage> pWaterDownButton = PNEW(CGuiImage);
-		pWaterDownButton->SetImage("resources/gui/water_move_down.png");
-		pWaterDownButton->AddClickEventListener([&](SClickEvent& Event) {
-			m_pTiledMap->SetInteractionMode(EInteraction_WaterDown);
-			Event.m_bPropagation = false;
-		});
-		pWaterDownButton->SetSize({ 32,32 });
-		pWaterDownButton->SetPosition({ 160,0 });
-		m_pGui->GetRootElement()->AddChild(pWaterDownButton);
-	}
-
-	{
-		std::shared_ptr<CGuiImage> pRailingButton = PNEW(CGuiImage);
-		pRailingButton->SetImage("resources/gui/build_railing.png");
-		pRailingButton->AddClickEventListener([&](SClickEvent& Event) {
-			m_pTiledMap->SetEdgeToBuild(CDataStore::GetInstance().Get<CEdgeAsset>("fence"));
-			m_pTiledMap->SetInteractionMode(EInteraction_EdgeBuild);
-			Event.m_bPropagation = false;
-		});
-		pRailingButton->SetSize({ 32,32 });
-		pRailingButton->SetPosition({ 192,0 });
-		m_pGui->GetRootElement()->AddChild(pRailingButton);
-	}
-
-	{
-		std::shared_ptr<CGuiImage> pRoadButton = PNEW(CGuiImage);
-		pRoadButton->SetImage("resources/gui/build_road.png");
-		pRoadButton->AddClickEventListener([&](SClickEvent& Event) {
-			m_pTiledMap->SetRoadToBuild(0);
-			m_pTiledMap->SetInteractionMode(EInteraction_RoadBuild);
-			Event.m_bPropagation = false;
-		});
-		pRoadButton->SetSize({ 32,32 });
-		pRoadButton->SetPosition({ 224,0 });
-		m_pGui->GetRootElement()->AddChild(pRoadButton);
-	}
-
-	{
-		std::shared_ptr<CGuiImage> pPoolButton = PNEW(CGuiImage);
-		pPoolButton->SetImage("resources/gui/build_pool.png");
-		pPoolButton->AddClickEventListener([&](SClickEvent& Event) {
-			m_pTiledMap->SetPoolToBuild(0);
-			m_pTiledMap->SetInteractionMode(EInteraction_PoolBuild);
-			Event.m_bPropagation = false;
-		});
-		pPoolButton->SetSize({ 32,32 });
-		pPoolButton->SetPosition({ 256,0 });
-		m_pGui->GetRootElement()->AddChild(pPoolButton);
-	}
+	m_pGui->GetRootElement()->AddChild(CToolbar::Create(m_pTiledMap));
 
 	return true;
 }
@@ -227,6 +117,14 @@ void CSplashGame::OpenPoolWindow(int nPoolID)
 	m_pGui->GetRootElement()->AddChild(pWindow);
 }
 
+
+void CSplashGame::DeletePoolWindow(int nPoolID)
+{
+	auto it = m_mPoolWindows.find(nPoolID);
+	if (it == m_mPoolWindows.end()) return;
+	it->second->Remove();
+	m_mPoolWindows.erase(it);
+}
 
 void CSplashGame::Resize()
 {

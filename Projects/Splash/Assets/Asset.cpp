@@ -12,5 +12,5 @@ void CAsset::DefineSchema(CIOSchema& Schema)
 	IO_MEMBER(m_SpriteData.m_nHeight, "spriteheight");
 	IO_MEMBER(m_SpriteData.m_aSprites, "sprites");
 	IO_MEMBER(m_eSpriteSlot, "spriteslot");
-
+	IO_MEMBER(m_aBoxes, "boxes");
 }

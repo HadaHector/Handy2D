@@ -23,12 +23,15 @@ public:
 	void SetIcon(const std::string& sPath, IntVec vSize);
 	void SetEnabled(bool bEnabled); //disabled: it still covers what is below it, but it can't be clicked
 	bool IsEnabled() const { return m_bEnabled; }
+	void SetSelected(bool bSelected) { m_bSelected = bSelected; } //looks pressed all the time, for the active one of more options
+	bool IsSelected() const { return m_bSelected; }
 	virtual void Render() override;
 	virtual void OnClick(SClickEvent& Event) override;
 private:
 	void UpdateTextColor();
 
 	bool m_bEnabled = true;
+	bool m_bSelected = false;
 	Color m_TextColor;
 	PGuiText m_pText;
 	PGuiImage m_pIcon;

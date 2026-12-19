@@ -14,11 +14,13 @@ public:
 
 	int GetBuildPrice() const { return m_nBuildPrice; }
 	int GetDestroyPrice() const { return m_nDestroyPrice; }
+	int GetClearance() const { return m_nClearance; }
 
 	const SConnectedTiles& GetFlat() const { return m_Flat; }
 	const std::vector<Sprite>& GetSlope() const { return m_aSlope; }
 private:
 	int m_nBuildPrice = 0, m_nDestroyPrice = 0;
+	int m_nClearance = 0; //the free space above it in pixels, for the guests on the road
 
 	SConnectedTiles m_Flat;
 	std::vector<Sprite> m_aSlope; //going up to the back right, front right, front left and back left

@@ -12,7 +12,8 @@ public:
 
 	void SetTitle(const std::string& sTitle) { m_pTitle->SetText(sTitle); }
 	const PGuiElement& GetContent() const { return m_pContent; } //put everything in here, its 0,0 is below the title bar
-	void Close(); //removes the window, adding it again opens it
+	virtual void Close(); //removes the window, adding it again opens it
+	bool IsOpen() const { return !m_pParent.expired(); }
 
 	virtual void Render() override;
 	virtual void OnPress(SClickEvent& Event) override;

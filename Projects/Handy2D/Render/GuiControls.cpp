@@ -81,6 +81,7 @@ void CGuiButton::Render()
 	enum { Normal, Hover, Pressed, Disabled, FrameCount };
 	int nFrame = Normal;
 	if (!m_bEnabled) nFrame = Disabled;
+	else if (m_bSelected) nFrame = Pressed;
 	else if (m_pLayer->IsHovered(this)) nFrame = m_pLayer->IsPressed(this, MOUSE_LEFT) ? Pressed : Hover;
 
 	if (std::shared_ptr<CTexture> pTexture = m_pSprite->GetTexture().lock())

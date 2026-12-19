@@ -8,6 +8,10 @@
 		"spriteslot":"object",
 		"sprites": [
 			"resources/tree.png"
-		]	
+		],
+		"boxes": [
+			{ "x": 7, "y": 7, "bottom": 0, "sizex": 2, "sizey": 2, "height": 16 },
+			{ "x": 3, "y": 3, "bottom": 16, "sizex": 10, "sizey": 10, "height": 30 }
+		]
 	}
 }

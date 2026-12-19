@@ -13,6 +13,7 @@ void CPoolAsset::DefineSchema(CIOSchema& Schema)
 {
 	IO_MEMBER(m_nBuildPrice, "buildprice");
 	IO_MEMBER(m_nDestroyPrice, "destroyprice");
+	IO_MEMBER(m_nClearance, "clearance");
 	IO_MEMBER(m_aFloorDepths, "floordepths");
 	IO_MEMBER(m_nWaterDepth, "waterdepth");
 	IO_MEMBER(m_nWaterSpacing, "waterspacing");

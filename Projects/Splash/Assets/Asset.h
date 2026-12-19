@@ -14,9 +14,11 @@ public:
 	int GetDestroyPrice() const { return m_nDestroyPrice; }
 	STileSpriteData::ETileSpriteSlot GetSpriteSlot() const { return m_eSpriteSlot; }
 	const SSpriteData& GetSpriteData() const { return m_SpriteData; }
+	const std::vector<SBox>& GetBoxes() const { return m_aBoxes; }
 private:
 	int m_nBuildPrice = 0, m_nDestroyPrice = 0;
 
 	SSpriteData m_SpriteData;
 	STileSpriteData::ETileSpriteSlot m_eSpriteSlot = STileSpriteData::Object;
+	std::vector<SBox> m_aBoxes; //the space it takes up, nothing else can be built there
 };

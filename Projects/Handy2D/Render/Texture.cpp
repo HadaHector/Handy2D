@@ -166,6 +166,30 @@ STextureRef CTexture::AddSurface(SDL_Surface* pSurface, const std::string& sName
 }
 
 
+STextureRef CTexture::AddGreyCopy(STextureRef Original, const std::string& sName)
+{
+	std::shared_ptr<CTexture> pOriginal = Original.lock();
+	if (!pOriginal || !pOriginal->m_pSurface) return STextureRef();
+
+	SDL_Surface* pGrey = SDL_ConvertSurfaceFormat(pOriginal->m_pSurface, SDL_PIXELFORMAT_RGBA32, 0);
+	if (!pGrey) return STextureRef();
+
+	for (int y = 0; y < pGrey->h; ++y)
+	{
+		unsigned char* pPixel = (unsigned char*)pGrey->pixels + y * pGrey->pitch;
+		for (int x = 0; x < pGrey->w; ++x, pPixel += 4)
+		{
+			//the usual weights of the channels, moved to the brighter half: a tint can only make it darker
+			const int nGrey = (pPixel[0] * 77 + pPixel[1] * 150 + pPixel[2] * 29) / 256;
+			pPixel[0] = pPixel[1] = pPixel[2] = (unsigned char)(128 + nGrey / 2);
+		}
+	}
+
+	STextureRef Result = AddSurface(pGrey, sName);
+	SDL_FreeSurface(pGrey);
+	return Result;
+}
+
 bool CTexture::DelTexture(const std::string& sName)
 {
 	auto it = m_mStore.find(sName);
