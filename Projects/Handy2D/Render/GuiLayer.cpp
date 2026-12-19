@@ -1,6 +1,7 @@
 #include "GuiLayer.h"
 #include "Core/Input.h"
 #include "SDL.h"
+#include <algorithm>
 
 
 CGuiElement::CGuiElement() :
@@ -19,9 +20,43 @@ void CGuiElement::Render()
 
 void CGuiElement::AddChild(PGuiElement elem)
 {
-	elem->m_pLayer = m_pLayer;
+	elem->Remove();
+	elem->SetLayer(m_pLayer);
 	elem->m_pParent = shared_from_this();
 	m_aChildren.push_back(elem);
+}
+
+void CGuiElement::RemoveChild(PGuiElement elem)
+{
+	auto it = std::find(m_aChildren.begin(), m_aChildren.end(), elem);
+	if (it == m_aChildren.end()) return;
+	m_aChildren.erase(it);
+	elem->m_pParent.reset();
+	elem->SetLayer(nullptr);
+}
+
+void CGuiElement::Remove()
+{
+	if (PGuiElement pParent = m_pParent.lock())
+	{
+		pParent->RemoveChild(shared_from_this());
+	}
+}
+
+void CGuiElement::SetLayer(CGuiLayer* pLayer)
+{
+	m_pLayer = pLayer;
+	for (PGuiElement& elem : m_aChildren)
+	{
+		if (elem) elem->SetLayer(pLayer);
+	}
+}
+
+IntVec CGuiElement::GetScreenPosition() const
+{
+	PGuiElement pParent = m_pParent.lock();
+	if (!pParent || pParent->m_eChildPositioning == EGuiPositioning::Fixed) return m_vPosition;
+	return pParent->GetScreenPosition() + m_vPosition;
 }
 
 void CGuiElement::OnClick(SClickEvent& Event)
@@ -34,6 +69,26 @@ void CGuiElement::OnClick(SClickEvent& Event)
 	if (Event.m_bPropagation && !m_pParent.expired())
 	{
 		m_pParent.lock()->OnClick(Event);
+	}
+}
+
+void CGuiElement::OnPress(SClickEvent& Event)
+{
+	if (PGuiElement pParent = m_pParent.lock())
+	{
+		pParent->OnPress(Event);
+	}
+}
+
+void CGuiElement::BringToFront()
+{
+	PGuiElement pParent = m_pParent.lock();
+	if (!pParent) return;
+	std::vector<PGuiElement>& aElements = pParent->m_aChildren;
+	auto it = std::find(aElements.begin(), aElements.end(), shared_from_this());
+	if (it != aElements.end())
+	{
+		std::rotate(it, it + 1, aElements.end());
 	}
 }
 
@@ -66,10 +121,26 @@ void CGuiLayer::Render()
 	}
 }
 
+namespace
+{
+	const int aButtons[3] = { MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE };
+}
+
+bool CGuiLayer::IsPressed(const CGuiElement* pElem, int nButton) const
+{
+	for (int i = 0; i < 3; ++i)
+	{
+		if (aButtons[i] == nButton) return pElem && m_aPressedElements[i].lock().get() == pElem;
+	}
+	return false;
+}
+
 void CGuiLayer::HandleEvents()
 {
 	m_bCursorAboveElement = false;
 	IntVec mouse = Input::GetMousePos(); 
+	PGuiElement pTop;
+	IntRect TopRect;
 	for (int i=m_aRects.size()-1; i>=0; --i)
 	{
 		if (!m_aRects[i].element.lock()->IsClickable()) continue;
@@ -79,31 +150,33 @@ void CGuiLayer::HandleEvents()
 		{
 			m_bCursorAboveElement = true;
 
-			int nButton = 0;
-			if (Input::GetKey(MOUSE_LEFT).released)
-			{
-				nButton = MOUSE_LEFT;
-			}
-			else if (Input::GetKey(MOUSE_RIGHT).released)
-			{
-				nButton = MOUSE_RIGHT;
-			}
-			else if (Input::GetKey(MOUSE_MIDDLE).released)
-			{
-				nButton = MOUSE_MIDDLE;
-			}
-
-			if (nButton != 0 && !m_aRects[i].element.expired())
-			{
-				SClickEvent Event;
-				Event.m_nButton = nButton;
-				Event.m_vScreenPos = mouse;
-				Event.m_vElemPos = mouse - rect.GetUpperLeft();
-				Event.m_pInitiator = m_aRects[i].element;
-				m_aRects[i].element.lock()->OnClick(Event);
-			}
-
+			pTop = m_aRects[i].element.lock();
+			TopRect = rect;
 			break;
+		}
+	}
+
+	m_pHoveredElement = pTop;
+
+	//it is a click only if the button was pressed and released above the same element
+	for (int i = 0; i < 3; ++i)
+	{
+		SClickEvent Event;
+		Event.m_nButton = aButtons[i];
+		Event.m_vScreenPos = mouse;
+		Event.m_vElemPos = mouse - TopRect.GetUpperLeft();
+		Event.m_pInitiator = pTop;
+
+		if (Input::GetKey(aButtons[i]).pressed)
+		{
+			m_aPressedElements[i] = pTop;
+			if (pTop) pTop->OnPress(Event);
+		}
+		if (Input::GetKey(aButtons[i]).released)
+		{
+			const bool bClick = pTop && m_aPressedElements[i].lock() == pTop;
+			m_aPressedElements[i].reset();
+			if (bClick) pTop->OnClick(Event);
 		}
 	}
 
@@ -129,8 +202,15 @@ void CGuiImage::SetImage(const std::string& sPath)
 {
 	m_sImagePath = sPath;
 	m_pSprite = std::make_shared<CImageSprite>();
+	m_pSprite->SetColor(m_Color);
 	m_pSprite->SetTexture(CTexture::LoadTexture(sPath));
 	m_eValid = EUnknown;
+}
+
+void CGuiImage::SetColor(Color color)
+{
+	m_Color = color;
+	if (m_pSprite) m_pSprite->SetColor(color);
 }
 
 void CGuiImage::CalcSize()
@@ -193,7 +273,7 @@ void CGuiImage::Render()
 
 		if (m_eValid == EInvalid) return;
 
-		m_pSprite->SetPos(m_vPosition);
+		m_pSprite->SetPos(GetScreenPosition());
 		m_pSprite->SetSize(m_vUsedSize);
 		m_pLayer->AddRenderData(m_pSprite, shared_from_this());
 	}
@@ -212,6 +292,7 @@ void CGuiText::SetText(const std::string& sText)
 {
 	m_sText = sText;
 	m_pSprite->SetText(sText);
+	m_eValid = EUnknown;
 }
 
 void CGuiText::SetSize(const IntVec& size)
@@ -238,10 +319,13 @@ void CGuiText::SetFont(const std::string& sFont, int nFontSize)
 	m_sFont = sFont;
 	m_nFontSize = nFontSize;
 	m_pSprite->SetFont(sFont, nFontSize);
+	m_eValid = EUnknown;
 }
 
 void CGuiText::Render()
 {
+	if (!m_bVisible) return;
+
 	if (m_pSprite)
 	{
 
@@ -252,7 +336,7 @@ void CGuiText::Render()
 
 		if (m_eValid == EInvalid) return;
 
-		m_pSprite->SetPos(m_vPosition);
+		m_pSprite->SetPos(GetScreenPosition());
 		m_pSprite->SetSize(m_vSize);
 		m_pLayer->AddRenderData(m_pSprite, shared_from_this());
 	}
@@ -300,10 +384,12 @@ CGuiTextbox::CGuiTextbox()
 
 void CGuiTextbox::Render()
 {
+	if (!m_bVisible) return;
+
 	if (m_pSprite)
 	{
 
-		m_pSprite->SetPos(m_vPosition);
+		m_pSprite->SetPos(GetScreenPosition());
 		m_pSprite->SetSize(m_vSize);
 		m_pLayer->AddRenderData(m_pSprite, shared_from_this());
 	}

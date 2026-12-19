@@ -1,0 +1,26 @@
+{
+	"testpool": {
+		"$type": "CPoolAsset",
+		"buildprice": 20,
+		"destroyprice": 5,
+		"floordepths": [16, 24],
+		"waterdepth": 6,
+		"waterspacing": 4,
+		"floor": { "image": "resources/pools/test.png", "rect": [0, 0, 64, 64] },
+		"wallleft": { "image": "resources/pools/test.png", "rect": [64, 0, 64, 64] },
+		"wallright": { "image": "resources/pools/test.png", "rect": [128, 0, 64, 64] },
+		"water": { "image": "resources/pools/test.png", "rect": [192, 0, 64, 64] },
+		"surface": [
+			{ "image": "resources/pools/surface.png", "rect": [0, 0, 64, 64], "frames": 32, "frametime": 0.06 },
+			{ "image": "resources/pools/surface.png", "rect": [0, 64, 64, 64], "frames": 32, "frametime": 0.06 },
+			{ "image": "resources/pools/surface.png", "rect": [0, 128, 64, 64], "frames": 32, "frametime": 0.06 },
+			{ "image": "resources/pools/surface.png", "rect": [0, 192, 64, 64], "frames": 32, "frametime": 0.06 }
+		],
+		"caustics": [
+			{ "image": "resources/pools/caustics.png", "rect": [0, 0, 64, 64], "frames": 32, "frametime": 0.08 },
+			{ "image": "resources/pools/caustics.png", "rect": [0, 64, 64, 64], "frames": 32, "frametime": 0.08 },
+			{ "image": "resources/pools/caustics.png", "rect": [0, 128, 64, 64], "frames": 32, "frametime": 0.08 },
+			{ "image": "resources/pools/caustics.png", "rect": [0, 192, 64, 64], "frames": 32, "frametime": 0.08 }
+		]
+	}
+}

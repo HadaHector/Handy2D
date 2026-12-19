@@ -25,12 +25,14 @@ class Input
 	static std::set<int> m_aJustReleased;
 	static std::set<int> m_aPressed;
 	static IntVec m_vMousePos;
+	static int m_nMouseWheel;
 
 	friend class SDLEventHandler;
 public:
 	static void Update();
 	static const SToggleState& GetKey(int key);
 	static IntVec GetMousePos() { return m_vMousePos; }
+	static int GetMouseWheel() { return m_nMouseWheel; } //steps in this frame, positive: away from the user
 
 };
 

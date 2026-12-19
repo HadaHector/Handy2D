@@ -3,11 +3,13 @@
 		"$type": "CRoadAsset",
 		"buildprice": 5,
 		"destroyprice": 1,
-		"closed": { "image": "resources/roads/path.png", "rect": [0, 0, 64, 64] },
-		"filled": { "image": "resources/roads/path.png", "rect": [64, 0, 64, 64] },
-		"corners": { "image": "resources/roads/path.png", "rect": [128, 0, 64, 64] },
-		"cornersbackfront": { "image": "resources/roads/path.png", "rect": [192, 0, 64, 64] },
-		"cornersleftright": { "image": "resources/roads/path.png", "rect": [256, 0, 64, 64] },
+		"flat": {
+			"closed": { "image": "resources/roads/path.png", "rect": [0, 0, 64, 64] },
+			"filled": { "image": "resources/roads/path.png", "rect": [64, 0, 64, 64] },
+			"corners": { "image": "resources/roads/path.png", "rect": [128, 0, 64, 64] },
+			"cornersbackfront": { "image": "resources/roads/path.png", "rect": [192, 0, 64, 64] },
+			"cornersleftright": { "image": "resources/roads/path.png", "rect": [256, 0, 64, 64] }
+		},
 		"slope": [
 			{ "image": "resources/roads/path.png", "rect": [320, 0, 64, 64] },
 			{ "image": "resources/roads/path.png", "rect": [384, 0, 64, 64] },

@@ -10,6 +10,7 @@
 #include "Assets/CliffAsset.h"
 #include "Assets/EdgeAsset.h"
 #include "Assets/RoadAsset.h"
+#include "Assets/PoolAsset.h"
 
 namespace
 {
@@ -29,14 +30,137 @@ void CTiledMapRenderer::SetSize(IntVec vSize)
 	m_aTiles.resize(vSize.x * vSize.y);
 }
 
+namespace
+{
+	const int g_nMinZoom = -2;
+	const int g_nMaxZoom = 1;
+}
+
+IntVec CTiledMapRenderer::GetViewSize(int nZoom) const
+{
+	const IntVec vSize = m_Rect.GetSize();
+	if (nZoom < 0) return{ vSize.x << -nZoom, vSize.y << -nZoom };
+	const int nRound = (1 << nZoom) - 1; //the pixels at the edge can be cut
+	return{ (vSize.x + nRound) >> nZoom, (vSize.y + nRound) >> nZoom };
+}
+
+IntVec CTiledMapRenderer::ScreenToView(IntVec vScreenPos) const
+{
+	if (m_nZoom < 0)
+	{
+		const int nHalf = (1 << -m_nZoom) / 2; //the middle of the pixel on the screen
+		return{ (vScreenPos.x << -m_nZoom) + nHalf, (vScreenPos.y << -m_nZoom) + nHalf };
+	}
+	return{ vScreenPos.x >> m_nZoom, vScreenPos.y >> m_nZoom };
+}
+
+void CTiledMapRenderer::SetZoom(int nZoom, IntVec vFixedPos)
+{
+	nZoom = (std::max)(g_nMinZoom, (std::min)(nZoom, g_nMaxZoom));
+	const IntVec vNewSize = GetViewSize(nZoom);
+	if (nZoom < 0 && (std::max)(vNewSize.x, vNewSize.y) > CRenderTarget::GetMaxSize()) return;
+
+	//how far the point is from the middle of the view, where the camera is
+	const IntVec vOld = ScreenToView(vFixedPos) - GetViewSize() / 2;
+	m_nZoom = nZoom;
+	const IntVec vNew = ScreenToView(vFixedPos) - GetViewSize() / 2;
+
+	//the camera has to move by the difference
+	m_vCameraPos += ViewToCamera(vOld - vNew);
+}
+
+IntVec CTiledMapRenderer::ViewToCamera(IntVec vPos) const
+{
+	const double fA = vPos.x / 2.0;
+	const double fB = vPos.y;
+	double fX = 0, fY = 0;
+	switch (m_nRotation)
+	{
+	case 0: fX = fB + fA; fY = fB - fA; break;
+	case 1: fX = fB - fA; fY = -fB - fA; break;
+	case 2: fX = -fB - fA; fY = fA - fB; break;
+	case 3: fX = fA - fB; fY = fA + fB; break;
+	}
+	return{ (int)std::round(fX / 2), (int)std::round(fY / 2) };
+}
+
+IntRect CTiledMapRenderer::GetTileBounds(const std::vector<IntVec>& aTiles, int nLevel) const
+{
+	if (aTiles.empty()) return IntRect();
+
+	IntVec vMin = { INT_MAX,INT_MAX }, vMax = { INT_MIN,INT_MIN };
+	for (const IntVec& vTile : aTiles)
+	{
+		const IntVec vPos = GetTileScreenCoordPixel(vTile * nTilePixels, m_nRotation) - IntVec(0, nLevel * 16);
+		vMin = { (std::min)(vMin.x, vPos.x), (std::min)(vMin.y, vPos.y) };
+		vMax = { (std::max)(vMax.x, vPos.x + 64), (std::max)(vMax.y, vPos.y + 32) };
+	}
+	return IntRect(vMin.x, vMin.y, vMax.x - vMin.x, vMax.y - vMin.y);
+}
+
+void CTiledMapRenderer::LookAt(const std::vector<IntVec>& aTiles, int nLevel)
+{
+	if (aTiles.empty()) return;
+	const IntRect Bounds = GetTileBounds(aTiles, nLevel);
+	m_vCameraPos = ViewToCamera(Bounds.GetUpperLeft() + Bounds.GetSize() / 2);
+}
+
+void CTiledMapRenderer::RenderPreview(CRenderTarget& Target, IntVec vSize, const std::vector<IntVec>& aTiles, int nLevel)
+{
+	const IntRect Bounds = GetTileBounds(aTiles, nLevel);
+	const int nMargin = 8; //around the tiles, on every side
+
+	//the same steps as the zoom of the main view. If they don't fit even in the last one, the middle is visible
+	int nShift = 0;
+	while (nShift < -g_nMinZoom && ((vSize.x << nShift) < Bounds.GetSize().x + 2 * nMargin || (vSize.y << nShift) < Bounds.GetSize().y + 2 * nMargin)) ++nShift;
+	const IntVec vViewSize = { vSize.x << nShift, vSize.y << nShift };
+
+	SMapView View;
+	View.m_nRotation = m_nRotation;
+	View.m_vOrigin = vViewSize / 2 - (Bounds.GetUpperLeft() + Bounds.GetSize() / 2);
+
+	if (Target.Begin(vViewSize, true))
+	{
+		RenderTiles(CSpriteRenderLayer(IntRect(0, 0, vViewSize.x, vViewSize.y)), View, true);
+		Target.End();
+	}
+}
+
 void CTiledMapRenderer::Render()
 {
 	if (!m_bVisible) return;
-	
+
+	//the window can become too large for the zoom
+	while (m_nZoom < 0 && (std::max)(GetViewSize().x, GetViewSize().y) > CRenderTarget::GetMaxSize()) ++m_nZoom;
+
+	const IntVec vViewSize = GetViewSize();
+	SMapView View;
+	View.m_vOrigin = GetTileRenderPos({ 0,0 });
+	View.m_nRotation = m_nRotation;
+	if (m_nZoom == 0 || !m_ZoomTarget.Begin(vViewSize, m_nZoom < 0))
+	{
+		m_nZoom = 0;
+		View.m_vOrigin = GetTileRenderPos({ 0,0 });
+		RenderTiles(*this, View, false);
+		return;
+	}
+
+	RenderTiles(CSpriteRenderLayer(IntRect(0, 0, vViewSize.x, vViewSize.y)), View, false);
+	m_ZoomTarget.End();
+
+	const IntVec vPos = m_Rect.GetUpperLeft();
+	const IntVec vSize = m_nZoom > 0 ? IntVec(vViewSize.x << m_nZoom, vViewSize.y << m_nZoom) : m_Rect.GetSize();
+	m_ZoomTarget.Draw(IntRect(vPos.x, vPos.y, vSize.x, vSize.y));
+}
+
+//Layer: its rectangle is the visible part of the view
+void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& View, bool bPreview)
+{
+	const int nRotation = View.m_nRotation;
 	//IntVec vRenderSize = { 4,4 }; //todo
 
 	int nFromX, nFromY, nToX, nToY, nIncX, nIncY;
-	switch (m_nRotation)
+	switch (nRotation)
 	{
 	case 0:
 		nFromX = 0;
@@ -72,12 +196,16 @@ void CTiledMapRenderer::Render()
 		break;	
 	}
 
-	m_aSpritesUnderCursor.clear();
+	if (!bPreview) m_aSpritesUnderCursor.clear();
 
 	for (int y = nFromY; y != nToY; y += nIncY)
 	{
 		for (int x = nFromX; x != nToX; x += nIncX)
 		{
+			//most of the map is outside of a small view
+			const IntVec vTilePos = GetTileScreenCoordPixel(IntVec(x, y) * nTilePixels, nRotation) + View.m_vOrigin;
+			if (vTilePos.x < -192 || vTilePos.x > Layer.GetRect().GetBottomRight().x + 128) continue;
+
 			STileSpriteData& Tile = m_aTiles[y*m_vSize.x + x];
 
 			//The tile is drawn in layers from the bottom up. Every height in the Ground slot (land, water, road) starts a new one:
@@ -92,23 +220,25 @@ void CTiledMapRenderer::Render()
 				while (nSurface < aGround.size() && aGround[nSurface].m_nSortHeight == aGround[nFirst].m_nSortHeight) ++nSurface;
 				nTo = nSurface < aGround.size() ? aGround[nSurface].m_nSortHeight : INT_MAX;
 
-				for (unsigned int slot = 0; slot < g_aSlotRenderOrder[m_nRotation].size(); ++slot)
+				for (unsigned int slot = 0; slot < g_aSlotRenderOrder[nRotation].size(); ++slot)
 				{
-					std::vector<SSpriteData>& aTiles = Tile.m_aSprites[g_aSlotRenderOrder[m_nRotation][slot]];
+					std::vector<SSpriteData>& aTiles = Tile.m_aSprites[g_aSlotRenderOrder[nRotation][slot]];
 					for (unsigned int i = 0; i < aTiles.size(); ++i)
 					{
 						if (aTiles[i].m_nSortHeight < nFrom || aTiles[i].m_nSortHeight >= nTo) continue;
 
-						Vec vRenderPos = GetTileRenderPos({ x,y });
+						if (bPreview && aTiles[i].m_sData == "selector") continue;
+
+						Vec vRenderPos = vTilePos;
 						vRenderPos.y -= aTiles[i].m_nHeight;
-						std::shared_ptr<CImageSprite> pSprite = aTiles[i].m_aSprites[(m_nRotation + aTiles[i].m_nRotation) % (aTiles[i].m_aSprites.size())];
+						std::shared_ptr<CImageSprite> pSprite = aTiles[i].m_aSprites[(nRotation + aTiles[i].m_nRotation) % (aTiles[i].m_aSprites.size())];
 
 						//small objects stand in the middle of their quarter: the sprite is centered there, its height is measured from there
-						const int nSlot = g_aSlotRenderOrder[m_nRotation][slot];
+						const int nSlot = g_aSlotRenderOrder[nRotation][slot];
 						if (nSlot >= STileSpriteData::SmallObject0 && nSlot <= STileSpriteData::SmallObject3)
 						{
 							static const IntVec s_aQuarters[4] = { { 32,8 },{ 48,16 },{ 32,24 },{ 16,16 } }; //back, right, front, left on the screen
-							const IntVec vQuarter = s_aQuarters[(nSlot - STileSpriteData::SmallObject0 + m_nRotation) % 4];
+							const IntVec vQuarter = s_aQuarters[(nSlot - STileSpriteData::SmallObject0 + nRotation) % 4];
 							vRenderPos.x += vQuarter.x - (int)pSprite->GetSize().x / 2;
 							vRenderPos.y += vQuarter.y;
 						}
@@ -117,20 +247,20 @@ void CTiledMapRenderer::Render()
 						if (nSlot >= STileSpriteData::Side0 && nSlot <= STileSpriteData::Side3)
 						{
 							static const IntVec s_aEdges[4] = { { 32,0 },{ 32,15 },{ 0,15 },{ 0,0 } }; //back right, front right, front left, back left
-							const IntVec vEdge = s_aEdges[(nSlot - STileSpriteData::Side0 + m_nRotation) % 4];
+							const IntVec vEdge = s_aEdges[(nSlot - STileSpriteData::Side0 + nRotation) % 4];
 							vRenderPos.x += vEdge.x;
 							vRenderPos.y += vEdge.y;
 						}
 
 						pSprite->SetColor(aTiles[i].m_Color); //always set: the sprite objects are shared between the tiles
-						pSprite->Render(*this, vRenderPos);
+						pSprite->Render(Layer, vRenderPos);
 						vRenderPos += pSprite->GetPos(); //Render adds it too
 
 						IntRect Rect;
 						Rect.SetPos(vRenderPos);
 						Rect.SetSize(pSprite->GetSize());
-						IntVec vMousePos = Input::GetMousePos();
-						if (Rect.IsInside(vMousePos))
+						IntVec vMousePos = ScreenToView(Input::GetMousePos());
+						if (!bPreview && Rect.IsInside(vMousePos))
 						{
 							SSpriteBinding Binding;
 							Binding.m_vPos = { x,y };
@@ -193,7 +323,7 @@ void CTiledMapRenderer::Update()
 					std::shared_ptr<CTexture> pTex = pSprite->GetTexture().m_tex.lock();
 					if (pTex)
 					{
-						Color c = pTex->GetPixel(m_aSpritesUnderCursor[i].m_vClickCoord + pSprite->GetSourceRect().GetUpperLeft());
+						Color c = pTex->GetPixel(m_aSpritesUnderCursor[i].m_vClickCoord + pSprite->GetFramePos());
 						if (c.a > 0)
 						{
 							bOk = true;
@@ -258,6 +388,11 @@ void CTiledMapRenderer::Update()
 	{
 		m_nRotation = (m_nRotation + 1) % 4;
 	}
+
+	if (Input::GetMouseWheel() != 0 && !CSplashGame::GetInstance()->IsCursorAboveGui())
+	{
+		SetZoom(m_nZoom + (Input::GetMouseWheel() > 0 ? 1 : -1), Input::GetMousePos());
+	}
 }
 
 void CTiledMapRenderer::ClearSelector()
@@ -298,10 +433,9 @@ IntVec CTiledMapRenderer::GetTileScreenCoord(IntVec vPos) const
 	}
 }
 
-IntVec CTiledMapRenderer::GetTileScreenCoordPixel(IntVec vPos) const
+IntVec CTiledMapRenderer::GetTileScreenCoordPixel(IntVec vPos, int nRotation) const
 {
-	Vec vOut;
-	switch (m_nRotation)
+	switch (nRotation)
 	{
 	case 0:	return{ m_vTileSizePixel.x * (+vPos.x - vPos.y), m_vTileSizePixel.y * (+vPos.x + vPos.y) }; break;
 	case 1:	return{ m_vTileSizePixel.x * (-vPos.x - vPos.y), m_vTileSizePixel.y * (+vPos.x - vPos.y) }; break;
@@ -315,7 +449,7 @@ IntVec CTiledMapRenderer::GetTileScreenCoordPixel(IntVec vPos) const
 
 IntVec CTiledMapRenderer::GetTileRenderPos(IntVec vTile) const
 {
-	return GetTileScreenCoordPixel(IntVec(vTile.x * nTilePixels, vTile.y * nTilePixels) - m_vCameraPos) + m_Rect.GetSize() / 2;
+	return GetTileScreenCoordPixel(IntVec(vTile.x * nTilePixels, vTile.y * nTilePixels) - m_vCameraPos, m_nRotation) + GetViewSize() / 2;
 }
 
 void CTiledMap::SetSize(IntVec vSize)
@@ -323,6 +457,7 @@ void CTiledMap::SetSize(IntVec vSize)
 	m_vSize = vSize;
 	m_aTiles.resize(m_vSize.x*m_vSize.y);
 	m_aRoads.resize(m_vSize.x*m_vSize.y);
+	m_aPoolTiles.resize(m_vSize.x*m_vSize.y);
 	m_Renderer.SetSize(vSize);
 }
 
@@ -344,6 +479,7 @@ void CTiledMap::InitTestMap()
 	SetSize(vMapSize);
 	m_aTileTypes = { TDataLink<CTileAsset>("grass"), TDataLink<CTileAsset>("sand") };
 	m_aRoadTypes = { TDataLink<CRoadAsset>("path") };
+	m_aPoolTypes = { TDataLink<CPoolAsset>("testpool") };
 	m_CliffType.SetName("dirt");
 	m_SelectorType.SetName("selector");
 
@@ -487,6 +623,26 @@ void CTiledMap::InitTestMap()
 		}
 	}
 
+	//a pool with an island and some corners, X: shallow, O: deep
+	{
+		const std::vector<std::string> aPool = {
+			"XXXOOO",
+			"XXXOOO",
+			"XX.XOO",
+			"XXXX..",
+			"..X..."
+		};
+		CPool& Pool = CreatePool(0);
+		for (int y = 0; y < (int)aPool.size(); ++y)
+		{
+			for (int x = 0; x < (int)aPool[y].size(); ++x)
+			{
+				if (aPool[y][x] != '.') AddPoolTile(Pool, { x + 6, y + 1 }, aPool[y][x] == 'O' ? 1 : 0);
+			}
+		}
+		Pool.FillAtOnce(GetPoolCapacity(Pool));
+	}
+
 	//a road in the shape of an 8, it crosses itself with a bridge
 	{
 		const int nGround = 3;
@@ -566,6 +722,7 @@ int CTiledMap::GetQuarterHeight(IntVec vPos, int nCorner)
 
 STerrainHit CTiledMap::GetTerrainHit(IntVec vScreenPos, bool bWater) const
 {
+	vScreenPos = m_Renderer.ScreenToView(vScreenPos); //everything below is in the view
 	const int nRotation = m_Renderer.GetRotation();
 	const IntVec vOrigin = m_Renderer.GetTileRenderPos({ 0,0 });
 
@@ -1027,13 +1184,17 @@ void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 
 	SpriteData.m_aSprites[STileSpriteData::Ground].clear();
 	SSpriteData Ground = GetGroundSprite(*pTile, Data);
-	if (!Ground.m_aSprites.empty())
+	//a pool in the ground is deeper than the ground, so that has to be hidden
+	const bool bFlat = std::count(Data.m_aHeights, Data.m_aHeights + 4, Data.m_aHeights[0]) == 4;
+	const bool bPool = bFlat && FindPoolTile(vPos, Data.m_aHeights[0]);
+	if (!Ground.m_aSprites.empty() && !bPool)
 	{
 		m_Renderer.AddSprite(vPos, STileSpriteData::Ground, Ground);
 	}
 
 	UpdateWaterSprites(vPos);
 	UpdateRoadSprites(vPos); //they are in the Ground slot too
+	UpdatePoolSprites(vPos);
 
 	//a cliff
 
@@ -1135,14 +1296,36 @@ void CTiledMap::Update()
 {
 	m_Renderer.Update();
 
-	//the terrain tools, roads and small objects aim at the ground itself, whatever is standing in front of it
+	//puts the tool away
+	if (Input::GetKey(KEY_ESCAPE).pressed)
+	{
+		SetInteractionMode(EInteraction_Select);
+	}
+
+	//test key until something makes the water dirty: 10% more dirt in the pool under the mouse
+	if (Input::GetKey(KEY_G).pressed)
+	{
+		const STerrainHit PoolHit = GetTerrainHit(Input::GetMousePos());
+		const SPoolTile* pTile = PoolHit.m_vTile != IntVec(-1, -1) ? FindPoolTile(PoolHit.m_vTile, GetTileData(PoolHit.m_vTile).m_aHeights[0]) : nullptr;
+		if (CPool* pPool = pTile ? GetPool(pTile->m_nPoolID) : nullptr)
+		{
+			if (pPool->GetState() != EPoolState::Empty)
+			{
+				pPool->GetWater()->m_fDirt = (std::min)(1.0, pPool->GetWater()->m_fDirt + 0.1);
+			}
+		}
+	}
+	UpdatePoolWater();
+
+	//the terrain tools, roads, pools and small objects aim at the ground itself, whatever is standing in front of it
 	const bool bTerrainTool = m_eMode == EInteraction_TerrainUp || m_eMode == EInteraction_TerrainDown;
 	const bool bSmallObject = m_eMode == EInteraction_ObjectBuild && m_pAssetToBuild && m_pAssetToBuild->GetSpriteSlot() == STileSpriteData::SmallObject0;
 	const bool bWaterTool = m_eMode == EInteraction_WaterUp || m_eMode == EInteraction_WaterDown;
 	const bool bEdgeTool = m_eMode == EInteraction_EdgeBuild;
 	const bool bRoadTool = m_eMode == EInteraction_RoadBuild;
+	const bool bPoolTool = m_eMode == EInteraction_PoolBuild;
 	STerrainHit Hit;
-	if (bTerrainTool || bSmallObject || bWaterTool || bEdgeTool || bRoadTool)
+	if (bTerrainTool || bSmallObject || bWaterTool || bEdgeTool || bRoadTool || bPoolTool)
 	{
 		if (!CSplashGame::GetInstance()->IsCursorAboveGui())
 		{
@@ -1163,26 +1346,36 @@ void CTiledMap::Update()
 	else
 		UpdateSelector(Hit.m_vTile, bWaterTool ? Selector_Water : Selector_Tile, -1);
 
-	//roads can be drawn: every tile the mouse goes over gets one while the button is held
-	if (!bRoadTool || !Input::GetKey(MOUSE_LEFT).active)
+	//roads and pools can be drawn: every tile the mouse goes over gets one while the button is held
+	if (!(bRoadTool || bPoolTool) || !Input::GetKey(MOUSE_LEFT).active)
 	{
-		m_bDrawingRoad = false;
+		m_bDrawing = false;
 	}
-	if (bRoadTool && Input::GetKey(MOUSE_LEFT).pressed && Hit.m_vTile != IntVec(-1, -1))
+	if ((bRoadTool || bPoolTool) && Input::GetKey(MOUSE_LEFT).pressed && Hit.m_vTile != IntVec(-1, -1))
 	{
-		m_bDrawingRoad = true;
-		m_vLastRoadTile = { -1,-1 };
+		m_bDrawing = true;
+		m_vLastDrawnTile = { -1,-1 };
 	}
-	if (m_bDrawingRoad && Hit.m_vTile != IntVec(-1, -1) && Hit.m_vTile != m_vLastRoadTile)
+	if (m_bDrawing && Hit.m_vTile != IntVec(-1, -1) && Hit.m_vTile != m_vLastDrawnTile)
 	{
-		CreateRoad(m_nRoadToBuild, Hit.m_vTile);
-		m_vLastRoadTile = Hit.m_vTile;
+		if (bRoadTool)
+			CreateRoad(m_nRoadToBuild, Hit.m_vTile);
+		else
+			DrawPool(Hit.m_vTile, m_vLastDrawnTile == IntVec(-1, -1));
+		m_vLastDrawnTile = Hit.m_vTile;
 	}
 
 	if (Input::GetKey(MOUSE_LEFT).pressed)
 	{
 		if (Hit.m_vTile != IntVec(-1, -1))
 		{
+			if (m_eMode == EInteraction_Select)
+			{
+				if (const SPoolTile* pTile = FindPoolTile(Hit.m_vTile, GetTileData(Hit.m_vTile).m_aHeights[0]))
+				{
+					CSplashGame::GetInstance()->OpenPoolWindow(pTile->m_nPoolID);
+				}
+			}
 			if (m_eMode == EInteraction_ObjectBuild)
 			{
 				CreateObject(m_pAssetToBuild, Hit.m_vTile, 0, -1, Hit.m_nCorner);
@@ -1333,6 +1526,8 @@ bool CTiledMap::CreateRoad(uint8_t nRoadType, IntVec vPos)
 	}
 	else if (std::count(aHeights, aHeights + 4, Road.m_nHeight) != 4) return false;
 
+	if (FindPoolTile(vPos, Road.m_nHeight)) return false;
+
 	AddRoad(Road, vPos);
 	return true;
 }
@@ -1449,9 +1644,348 @@ void CTiledMap::UpdateRoadSprites(IntVec vPos)
 			std::vector<std::shared_ptr<CImageSprite>> aSprites;
 			for (int k = 0; k < 4; ++k)
 			{
-				aSprites.push_back(pAsset->MakePiece((i + k) % 4, Road.IsConnected(i), Road.IsFilled(i), Road.IsFilled((i + 1) % 4)));
+				aSprites.push_back(pAsset->GetFlat().MakePiece((i + k) % 4, Road.IsConnected(i), Road.IsFilled(i), Road.IsFilled((i + 1) % 4)));
 			}
 			AddRoadSprite(Road, SSpriteData(aSprites, nSpriteHeight));
+		}
+	}
+}
+
+CPool& CTiledMap::CreatePool(uint8_t nPoolType)
+{
+	m_aPools.push_back(std::make_unique<CPool>(++m_nLastPoolID, nPoolType));
+	return *m_aPools.back();
+}
+
+CPool* CTiledMap::GetPool(int nID) const
+{
+	for (const std::unique_ptr<CPool>& pPool : m_aPools)
+	{
+		if (pPool->GetID() == nID) return pPool.get();
+	}
+	return nullptr;
+}
+
+bool CTiledMap::AddPoolTile(CPool& Pool, IntVec vPos, uint8_t nDepth)
+{
+	static const IntVec s_aDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } };
+
+	if (!Pool.CanChangeTiles()) return false;
+
+	const STileData& Data = GetTileData(vPos);
+	const int nHeight = Data.m_aHeights[0];
+	if (std::count(Data.m_aHeights, Data.m_aHeights + 4, nHeight) != 4) return false;
+	if (GetWaterShape(Data) != Water_Dry) return false;
+
+	//only a tile of this pool can be there already
+	const SPoolTile* pOldTile = FindPoolTile(vPos, nHeight);
+	if (pOldTile && pOldTile->m_nPoolID != Pool.GetID()) return false;
+
+	if (!Pool.GetTiles().empty())
+	{
+		if (nHeight != Pool.m_nHeight) return false;
+		const bool bNextToPool = std::any_of(s_aDirections, s_aDirections + 4, [&](IntVec vDirection)
+		{
+			const SPoolTile* pNeighbour = FindPoolTile(vPos + vDirection, nHeight);
+			return pNeighbour && pNeighbour->m_nPoolID == Pool.GetID();
+		});
+		if (!pOldTile && !bNextToPool) return false;
+	}
+
+	for (const SRoad& Road : m_aRoads[vPos.y * m_vSize.x + vPos.x])
+	{
+		if (Road.m_nHeight == nHeight) return false;
+	}
+
+	//the floor is drawn lower than the ground, the tiles in front have to cover the part that hangs over the edge
+	for (int y = vPos.y - 1; y <= vPos.y + 1; ++y)
+	{
+		for (int x = vPos.x - 1; x <= vPos.x + 1; ++x)
+		{
+			if (x < 0 || x >= m_vSize.x || y < 0 || y >= m_vSize.y) return false;
+			const int* aHeights = GetTileData({ x,y }).m_aHeights;
+			if (*std::min_element(aHeights, aHeights + 4) < nHeight) return false;
+		}
+	}
+
+	std::vector<SPoolTile>& aTiles = m_aPoolTiles[vPos.y * m_vSize.x + vPos.x];
+	if (pOldTile)
+	{
+		for (SPoolTile& Tile : aTiles)
+		{
+			if (Tile.m_nHeight == nHeight) Tile.m_nDepth = nDepth;
+		}
+	}
+	else
+	{
+		SPoolTile Tile;
+		Tile.m_nPoolID = Pool.GetID();
+		Tile.m_nHeight = nHeight;
+		Tile.m_nDepth = nDepth;
+		aTiles.push_back(Tile);
+		Pool.AddTile(vPos);
+		Pool.m_nHeight = nHeight;
+	}
+
+	UpdateTerrainSprites(vPos); //hides the ground
+	for (int y = vPos.y - 1; y <= vPos.y + 1; ++y)
+	{
+		for (int x = vPos.x - 1; x <= vPos.x + 1; ++x)
+		{
+			UpdatePoolTiles({ x,y });
+		}
+	}
+	return true;
+}
+
+void CTiledMap::DrawPool(IntVec vTile, bool bStart)
+{
+	if (bStart)
+	{
+		m_nDrawnPool = 0;
+		if (const SPoolTile* pTile = FindPoolTile(vTile, GetTileData(vTile).m_aHeights[0]))
+		{
+			m_nDrawnPool = pTile->m_nPoolID;
+			return;
+		}
+
+		CPool& Pool = CreatePool(m_nPoolToBuild);
+		if (AddPoolTile(Pool, vTile))
+			m_nDrawnPool = Pool.GetID();
+		else
+			m_aPools.pop_back();
+		return;
+	}
+
+	CPool* pPool = GetPool(m_nDrawnPool);
+	if (!pPool) return;
+
+	//the mouse can jump over tiles, and the tiles have to be next to each other: go there step by step
+	IntVec vStep = m_vLastDrawnTile;
+	while (vStep != vTile)
+	{
+		if (vStep.x != vTile.x)
+			vStep.x += vStep.x < vTile.x ? 1 : -1;
+		else
+			vStep.y += vStep.y < vTile.y ? 1 : -1;
+
+		//the tiles it already has keep their depth
+		if (!FindPoolTile(vStep, pPool->m_nHeight))
+		{
+			AddPoolTile(*pPool, vStep);
+		}
+	}
+}
+
+const CPoolAsset* CTiledMap::GetPoolAsset(const CPool& Pool) const
+{
+	return Pool.GetPoolType() < m_aPoolTypes.size() ? m_aPoolTypes[Pool.GetPoolType()].Get() : nullptr;
+}
+
+double CTiledMap::GetWaterVolume(const CPool& Pool, int nSurface) const
+{
+	double fVolume = 0;
+	for (const std::unique_ptr<CPool>& pPool : m_aPools)
+	{
+		const CPoolAsset* pAsset = GetPoolAsset(*pPool);
+		if (pPool->GetWater() != Pool.GetWater() || !pAsset) continue;
+		for (const IntVec& vTile : pPool->GetTiles())
+		{
+			const SPoolTile* pTile = FindPoolTile(vTile, pPool->m_nHeight);
+			if (pTile) fVolume += (std::max)(0, pAsset->GetFloorDepth(pTile->m_nDepth) - nSurface);
+		}
+	}
+	return fVolume;
+}
+
+double CTiledMap::GetPoolCapacity(const CPool& Pool) const
+{
+	const CPoolAsset* pAsset = GetPoolAsset(Pool);
+	return pAsset ? GetWaterVolume(Pool, pAsset->GetWaterDepth()) : 0;
+}
+
+void CTiledMap::UpdatePoolWater()
+{
+	for (const std::unique_ptr<CPool>& pPool : m_aPools)
+	{
+		const CPoolAsset* pAsset = GetPoolAsset(*pPool);
+		if (!pAsset) continue;
+
+		if (pPool->GetState() == EPoolState::Filling || pPool->GetState() == EPoolState::Draining)
+		{
+			pPool->Update(Time::frame, GetPoolCapacity(*pPool));
+		}
+
+		//the deep parts are filled first: look for the highest surface that this much water can reach
+		const double fAmount = pPool->GetWater()->m_fAmount;
+		int nSurface = pAsset->GetWaterDepth();
+		while (nSurface < 32 && (fAmount <= 0 || GetWaterVolume(*pPool, nSurface) > fAmount + 0.001)) ++nSurface;
+		const int nDirt = (int)(pPool->GetWater()->m_fDirt * 100 + 0.5);
+
+		if (nSurface != pPool->m_nShownSurface || nDirt != pPool->m_nShownDirt)
+		{
+			pPool->m_nShownSurface = nSurface;
+			pPool->m_nShownDirt = nDirt;
+			for (const IntVec& vTile : pPool->GetTiles())
+			{
+				UpdatePoolSprites(vTile);
+			}
+		}
+	}
+}
+
+void CTiledMap::SetPoolToBuild(uint8_t nPoolType)
+{
+	m_nPoolToBuild = nPoolType;
+}
+
+const SPoolTile* CTiledMap::FindPoolTile(IntVec vPos, int nHeight) const
+{
+	if (vPos.x < 0 || vPos.x >= m_vSize.x || vPos.y < 0 || vPos.y >= m_vSize.y) return nullptr;
+	for (const SPoolTile& Pool : m_aPoolTiles[vPos.y * m_vSize.x + vPos.x])
+	{
+		if (Pool.m_nHeight == nHeight) return &Pool;
+	}
+	return nullptr;
+}
+
+void CTiledMap::UpdatePoolTiles(IntVec vPos)
+{
+	static const IntVec s_aDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } }; //over edge i, same sides as the cliffs
+
+	for (SPoolTile& Pool : m_aPoolTiles[vPos.y * m_vSize.x + vPos.x])
+	{
+		auto IsSamePool = [&](IntVec vTile)
+		{
+			const SPoolTile* pOther = FindPoolTile(vTile, Pool.m_nHeight);
+			return pOther && pOther->m_nPoolID == Pool.m_nPoolID;
+		};
+
+		Pool.m_nConnections = 0;
+		for (int i = 0; i < 4; ++i)
+		{
+			//corner i is between edges i-1 and i
+			const IntVec vA = s_aDirections[(i + 3) % 4];
+			const IntVec vB = s_aDirections[i];
+			if (!IsSamePool(vPos + vB)) continue;
+			Pool.m_nConnections |= 1 << i;
+			if (IsSamePool(vPos + vA) && IsSamePool(vPos + vA + vB))
+			{
+				Pool.m_nConnections |= 16 << i;
+			}
+		}
+	}
+	UpdatePoolSprites(vPos);
+}
+
+void CTiledMap::UpdatePoolSprites(IntVec vPos)
+{
+	m_Renderer.RemoveSprites(vPos, STileSpriteData::Ground, "pool");
+
+	static const IntVec s_aDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } }; //over edge i, same sides as the cliffs
+	const Color WaterColor = { 60,170,225,90 }; //of one plane, they add up. The image is white
+	const Color DirtyColor = { 105,120,50,150 }; //completely dirty water
+
+	for (const SPoolTile& Pool : m_aPoolTiles[vPos.y * m_vSize.x + vPos.x])
+	{
+		const CPool* pPool = GetPool(Pool.m_nPoolID);
+		const CPoolAsset* pAsset = pPool ? GetPoolAsset(*pPool) : nullptr;
+		if (!pAsset) continue;
+
+		//nDepth: how far it is moved down, nSortDepth: how far the thing itself is below the rim
+		auto AddPoolSprite = [&](std::vector<std::shared_ptr<CImageSprite>> aSprites, int nDepth, int nSortDepth, Color TintColor)
+		{
+			for (std::shared_ptr<CImageSprite>& pSprite : aSprites)
+			{
+				if (!pSprite) pSprite = std::make_shared<CImageSprite>(); //draws nothing
+			}
+			SSpriteData Sprite(aSprites, Pool.m_nHeight * 16 + 16 - nDepth);
+			Sprite.m_sData = "pool";
+			Sprite.m_nSortHeight = Pool.m_nHeight * 16 - nSortDepth;
+			Sprite.m_Color = TintColor;
+			m_Renderer.AddSprite(vPos, STileSpriteData::Ground, Sprite);
+		};
+		const Color White = { 255,255,255,255 };
+		const int nFloor = pAsset->GetFloorDepth(Pool.m_nDepth);
+		const int nWater = pPool->m_nShownSurface;
+		const bool bWater = nWater < nFloor;
+
+		//dirty water has an other color, and the light doesn't get through it
+		const double fDirt = pPool->m_nShownDirt / 100.0;
+		auto Mix = [fDirt](int nClean, int nDirty) { return (unsigned char)(nClean + (nDirty - nClean) * fDirt); };
+		const Color MixedColor = { Mix(WaterColor.r, DirtyColor.r), Mix(WaterColor.g, DirtyColor.g), Mix(WaterColor.b, DirtyColor.b), Mix(WaterColor.a, DirtyColor.a) };
+
+		//a pattern that covers more tiles, it repeats after nSize tiles
+		auto AddPattern = [&](const std::vector<std::shared_ptr<CImageSprite>>& aPattern, int nDepth, int nSortDepth, Color TintColor)
+		{
+			int nSize = 0;
+			while ((nSize + 1) * (nSize + 1) <= (int)aPattern.size()) ++nSize;
+			if (nSize > 0)
+			{
+				//where the tile is as seen in each view: the first grows to the lower right, the second to the lower left
+				const IntVec aViewPos[4] = { { vPos.x,vPos.y },{ -vPos.y,vPos.x },{ -vPos.x,-vPos.y },{ vPos.y,-vPos.x } };
+				std::vector<std::shared_ptr<CImageSprite>> aSprites;
+				for (const IntVec& vView : aViewPos)
+				{
+					const int nColumn = (vView.x % nSize + nSize) % nSize;
+					const int nRow = (vView.y % nSize + nSize) % nSize;
+					aSprites.push_back(aPattern[nRow * nSize + nColumn]);
+				}
+				AddPoolSprite(aSprites, nDepth, nSortDepth, TintColor);
+			}
+		};
+
+		//the walls, only the ones below the two back edges are visible
+		for (int i = 0; i < 4; ++i)
+		{
+			//the wall starts at the ground, or at the floor of the neighbour if that is shallower
+			int nWallTop = 0;
+			if (Pool.IsConnected(i))
+			{
+				const SPoolTile* pNeighbour = FindPoolTile(vPos + s_aDirections[i], Pool.m_nHeight);
+				nWallTop = pNeighbour ? pAsset->GetFloorDepth(pNeighbour->m_nDepth) : nFloor;
+				if (nWallTop >= nFloor) continue;
+			}
+
+			std::vector<std::shared_ptr<CImageSprite>> aWalls;
+			for (int k = 0; k < 4; ++k)
+			{
+				const int nSide = (i + k) % 4; //0: back right, 1: front right, 2: front left, 3: back left
+				aWalls.push_back(nSide == 0 ? pAsset->GetWallRight() : nSide == 3 ? pAsset->GetWallLeft() : nullptr);
+			}
+			AddPoolSprite(aWalls, nWallTop, nFloor, White);
+		}
+
+		AddPoolSprite({ pAsset->GetFloor() }, nFloor, nFloor, White); //after the walls, it covers their lower end
+
+		//The light is on the floor, but it is drawn right below the surface: the planes between them would hide it.
+		//It is weaker on the deeper floors instead
+		const int nStrength = nFloor > 0 ? (std::min)(255, 255 * pAsset->GetFloorDepth(0) / nFloor) : 255;
+		if (bWater)
+		{
+			AddPattern(pAsset->GetCaustics(), nFloor, nWater + 1, { 255,255,255,Mix(nStrength, 0) });
+		}
+
+		//the surface of the water, and more planes below it until the floor
+		for (int nPlane = nWater; nPlane < nFloor; nPlane += pAsset->GetWaterSpacing())
+		{
+			AddPoolSprite({ pAsset->GetWater() }, nPlane, nPlane, MixedColor);
+			if (pAsset->GetWaterSpacing() <= 0) break;
+		}
+
+		if (bWater)
+		{
+			AddPattern(pAsset->GetSurface(), nWater, nWater, { 255,255,255,Mix(255, 110) });
+		}
+
+		for (int i = 0; i < 4; ++i)
+		{
+			std::vector<std::shared_ptr<CImageSprite>> aRims;
+			for (int k = 0; k < 4; ++k)
+			{
+				aRims.push_back(pAsset->GetRim().MakePiece((i + k) % 4, Pool.IsConnected(i), Pool.IsFilled(i), Pool.IsFilled((i + 1) % 4)));
+			}
+			AddPoolSprite(aRims, 0, 0, White);
 		}
 	}
 }

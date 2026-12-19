@@ -689,6 +689,7 @@ bool CRatGame::Load()
 	pStartButton = PNEW(CGuiImage);
 	pStartButton->SetImage("resources/button.png");
 	pStartButton->SetSize(IntVec(256, 128));
+	pStartButton->SetChildPositioning(EGuiPositioning::Fixed);
 	pMenu->AddChild(pStartButton);
 
 	pStartButton->AddClickEventListener([=](SClickEvent& Event) {

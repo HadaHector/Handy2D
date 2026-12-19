@@ -71,6 +71,7 @@ public:
 		}
 		break;
 		case SDL_MOUSEWHEEL:
+			Input::m_nMouseWheel += Event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -Event.wheel.y : Event.wheel.y;
 			break;
 
 		case SDL_WINDOWEVENT:
@@ -239,14 +240,15 @@ void SDLManager::Close()
 	//unload all image
 	CTexture::UnloadTextures();
 
+	//before the renderer: the textures it still has can't be deleted after that
+	delete(m_pGameLogic);
+	m_pGameLogic = nullptr;
+
 	SDL_DestroyRenderer(m_pRenderer);
 	m_pRenderer = nullptr;
 
 	SDL_DestroyWindow(m_pWindow);
 	m_pWindow = nullptr;
-
-	delete(m_pGameLogic);
-	m_pGameLogic = nullptr;
 
 	//Quit SDL subsystems
 	TTF_Quit();

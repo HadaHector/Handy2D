@@ -33,8 +33,10 @@
 #include "Render/Sprite.h"
 #include "Render/TextboxSprite.h"
 #include "Render/RenderLayer.h"
+#include "Render/RenderTarget.h"
 #include "Render/C64Renderer.h"
 #include "Render/GuiLayer.h"
+#include "Render/GuiControls.h"
 
 //game objects
 #include "Game/GameObject.h"

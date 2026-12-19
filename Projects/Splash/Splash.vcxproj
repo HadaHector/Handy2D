@@ -128,13 +128,21 @@
     <ClCompile Include="Assets\Asset.cpp" />
     <ClCompile Include="Assets\CliffAsset.cpp" />
     <ClCompile Include="Assets\EdgeAsset.cpp" />
+    <ClCompile Include="Assets\ConnectedTiles.cpp" />
+    <ClCompile Include="Assets\PoolAsset.cpp" />
     <ClCompile Include="Assets\RoadAsset.cpp" />
     <ClCompile Include="Assets\TileAsset.cpp" />
     <ClCompile Include="Data\DataStore.cpp" />
     <ClCompile Include="..\..\Dependencies\json11\json11.cpp" />
+    <ClCompile Include="Gui\GuiMapPreview.cpp" />
+    <ClCompile Include="Gui\GuiProgressBar.cpp" />
+    <ClCompile Include="Gui\GuiTabs.cpp" />
+    <ClCompile Include="Gui\GuiWindow.cpp" />
+    <ClCompile Include="Gui\PoolWindow.cpp" />
     <ClCompile Include="IO\JsonIO.cpp" />
     <ClCompile Include="Splash.cpp" />
     <ClCompile Include="SplashGame.cpp" />
+    <ClCompile Include="Map\Pool.cpp" />
     <ClCompile Include="Map\TiledMapRenderer.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -146,10 +154,17 @@
     <ClInclude Include="Assets\Asset.h" />
     <ClInclude Include="Assets\CliffAsset.h" />
     <ClInclude Include="Assets\EdgeAsset.h" />
+    <ClInclude Include="Assets\ConnectedTiles.h" />
+    <ClInclude Include="Assets\PoolAsset.h" />
     <ClInclude Include="Assets\RoadAsset.h" />
     <ClInclude Include="Assets\TileAsset.h" />
     <ClInclude Include="Data\DataLink.h" />
     <ClInclude Include="Data\DataStore.h" />
+    <ClInclude Include="Gui\GuiMapPreview.h" />
+    <ClInclude Include="Gui\GuiProgressBar.h" />
+    <ClInclude Include="Gui\GuiTabs.h" />
+    <ClInclude Include="Gui\GuiWindow.h" />
+    <ClInclude Include="Gui\PoolWindow.h" />
     <ClInclude Include="IO\EnumStrings.h" />
     <ClInclude Include="IO\IOKinds.h" />
     <ClInclude Include="IO\IOSchema.h" />
@@ -160,6 +175,7 @@
     <ClInclude Include="IO\JsonIO.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="SplashGame.h" />
+    <ClInclude Include="Map\Pool.h" />
     <ClInclude Include="Map\TiledMapRenderer.h" />
   </ItemGroup>
   <ItemGroup>

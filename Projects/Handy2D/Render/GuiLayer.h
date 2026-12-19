@@ -24,6 +24,13 @@ enum EVerticalAlign {
 	EVA_Bottom
 };
 
+//how an element positions its children
+enum class EGuiPositioning
+{
+	Relative, //from the upper left corner of the element, they move together with it
+	Fixed //from the upper left corner of the screen, wherever the element is
+};
+
 class CGuiLayer;
 class CGuiElement;
 
@@ -45,18 +52,26 @@ public:
 	virtual EGuiResizeEffect GetResizeEffect() { return EGuiResizeEffect::None; }
 	std::vector<PGuiElement>& GetChildren() { return m_aChildren; }
 
-	void AddChild(PGuiElement elem);
+	void AddChild(PGuiElement elem); //if it already has a parent, it is moved here
+	void RemoveChild(PGuiElement elem);
+	void Remove(); //removes it from its parent
+	void SetChildPositioning(EGuiPositioning ePositioning) { m_eChildPositioning = ePositioning; }
+	EGuiPositioning GetChildPositioning() const { return m_eChildPositioning; }
 	virtual void SetPosition(const IntVec& pos) { m_vPosition = pos; }
-	IntVec GetPosition() const { return m_vPosition; }
+	IntVec GetPosition() const { return m_vPosition; } //as it was set, see EGuiPositioning
+	IntVec GetScreenPosition() const;
 	virtual void SetSize(const IntVec& size) { m_vSize = size; }
 	IntVec GetSize() const { return m_vSize; }
 
 	virtual void Render();
-	void SetLayer(CGuiLayer* pLayer) { m_pLayer = pLayer; }
+	void SetLayer(CGuiLayer* pLayer); //also for everything inside it
 
 	int AddClickEventListener(std::function<void(SClickEvent&)> Event);
 	void ClearClickEventListeners() { m_aClickEventHandlers.clear(); }
-	void OnClick(SClickEvent& Event);
+	virtual void OnClick(SClickEvent& Event);
+	//a mouse button was pressed above it or above something inside it, the click comes only when it is released
+	virtual void OnPress(SClickEvent& Event);
+	void BringToFront(); //above the other children of its parent
 	std::map<std::string, std::string>& Properties() { return m_mProperties; }
 	void SetVisible(bool bVis) { m_bVisible = bVis; }
 	bool IsVisible() const { return m_bVisible; }
@@ -67,6 +82,7 @@ protected:
 	std::vector<PGuiElement> m_aChildren;
 	bool m_bVisible = true;
 	bool m_bClickable = false;
+	EGuiPositioning m_eChildPositioning = EGuiPositioning::Relative;
 	IntVec m_vPosition;
 	IntVec m_vSize;
 
@@ -90,12 +106,14 @@ class CGuiImage : public CGuiElement
 public:
 	CGuiImage();
 	void SetImage(const std::string& sPath);
+	void SetColor(Color color); //tint
 	virtual void Render();
 	virtual void SetSize(const IntVec& size) { m_vSize = size; m_eValid = EUnknown;}
 private:
 	void CalcSize();
 
 	std::string m_sImagePath;
+	Color m_Color = { 255,255,255,255 };
 	std::shared_ptr<CImageSprite> m_pSprite;
 
 	EValidity m_eValid = EUnknown;
@@ -180,6 +198,8 @@ public:
 	PGuiElement GetRootElement() { return m_pRoot; }
 
 	bool IsCursorAboveElement() const { return m_bCursorAboveElement; }
+	bool IsHovered(const CGuiElement* pElem) const { return pElem && m_pHoveredElement.lock().get() == pElem; } //it is the topmost clickable one at the mouse
+	bool IsPressed(const CGuiElement* pElem, int nButton) const; //nButton is held since it was pressed above this element, the mouse can be anywhere now
 private:
 	PGuiElement m_pRoot;
 
@@ -187,6 +207,8 @@ private:
 	std::vector<ElementRect> m_aRects;
 
 	bool m_bCursorAboveElement = false;
+	WGuiElement m_pHoveredElement;
+	WGuiElement m_aPressedElements[3]; //where the left, right and middle buttons were pressed, the click needs the same element
 };
 
 POINTER_TYPEDEFS(GuiLayer)

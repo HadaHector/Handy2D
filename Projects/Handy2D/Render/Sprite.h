@@ -54,6 +54,13 @@ public:
 	const IntRect& GetSourceRect() const { return m_SourceRect; }
 	bool HasSourceRect() const { return m_SourceRect.GetSize() != IntVec(0, 0); }
 
+	//Simple looping animation: the frames are next to each other in the texture, the source rect is the first one.
+	//It uses the time since the start of the game, so every sprite with the same frames is in step, and they can be drawn many times in a frame.
+	void SetFrames(int nFrames, double fFrameTime) { m_nFrames = nFrames; m_fFrameTime = fFrameTime; }
+	int GetFrames() const { return m_nFrames; }
+	double GetFrameTime() const { return m_fFrameTime; }
+	IntVec GetFramePos() const; //upper left corner of the current frame in the texture
+
 	//tint: the image is multiplied by this color (also the alpha), white leaves it as it is
 	void SetColor(Color color) { m_Color = color; }
 	Color GetColor() const { return m_Color; }
@@ -63,10 +70,24 @@ protected:
 
 	STextureRef m_pTexture;
 	IntRect m_SourceRect;
+	int m_nFrames = 1;
+	double m_fFrameTime = 0; //in seconds
 	Color m_Color = { 255,255,255,255 };
 };
 
 POINTER_TYPEDEFS(ImageSprite)
+
+//9-slice: the corners keep their size, the edges and the middle are stretched between them
+class CFrameSprite : public CImageSprite
+{
+public:
+	virtual void Render(const CRenderLayer& Layer, Vec vOffset = Vec()) override;
+	void SetBorder(int nBorder) { m_nBorder = nBorder; } //size of the corners in the image, in pixels
+private:
+	int m_nBorder = 0;
+};
+
+POINTER_TYPEDEFS(FrameSprite)
 
 class CAnimSprite : public CImageSprite
 {
@@ -112,15 +133,16 @@ public:
 	virtual void Render(const CRenderLayer& Layer, Vec vOffset = Vec());
 	virtual void SetTexture(STextureRef pTexture) {}; //not used
 
-	void SetText(const std::string& sText) { m_sText = sText; }
+	void SetText(const std::string& sText) { if (m_sText != sText) { m_sText = sText; m_bChanged = true; } } //UTF8
 	std::string GetText() { return m_sText; }
-	void SetColor(Color sColor) { m_Color = sColor; }
+	void SetColor(Color sColor) { m_Color = sColor; m_bChanged = true; }
 	Color GetColor() { return m_Color; }
 	void SetFont(const std::string& sFont, int nSize);
 	void SetAlignX(float fAlign) { m_fAlignX = fAlign; }
 	void SetAlignY(float fAlign) { m_fAlignY = fAlign; }
 private:
-	std::string m_sText, m_sLastText;
+	std::string m_sText;
+	bool m_bChanged = true; //the texture has to be made again
 	std::string m_sFont;
 	int m_nFontSize = 12;
 	Vec m_TextSize;

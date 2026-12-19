@@ -34,7 +34,7 @@ class CTextboxSprite : public CSprite
 {
 public:
 	CTextboxSprite() { m_bDynamic = true;  };
-	void Clear() { m_aBlocks.clear(); }
+	void Clear() { m_aBlocks.clear(); m_bGenerated = false; }
 	void AddBlock(const STextBlock& Block) { m_aBlocks.push_back(Block); m_bGenerated = false;}
 	virtual void Render(const CRenderLayer& Layer, Vec vOffset = Vec()) override;
 	void SetDynamic(bool d) { m_bDynamic = d; }

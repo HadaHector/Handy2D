@@ -7,6 +7,7 @@
 
 //Value kind handler of image sprites: a sprite is stored as the file path of its texture,
 //or if it uses only a part of the texture: { "image": "path", "rect": [x, y, width, height] }
+//An animation has "frames" and "frametime" (in seconds) too: the rect is the first frame, the others are next to it on the right.
 //Reading loads the texture (CTexture::LoadTexture, shared with every other user of the same file)
 //and creates a new sprite sized to it (or to the rect). A null or empty string is a null sprite.
 //The texture keeps its surface: sprites in data files are drawn on the map, and picking them with the mouse reads their pixels.
@@ -46,7 +47,10 @@ struct SIOImageSpriteType : public SIOType
 	{
 		Sprite& pValueSprite = *static_cast<Sprite*>(pValue);
 		IntRect SourceRect; //empty: the whole texture
-		if (!jValue.is_string() && !ReadSourceRect(jValue, SourceRect))
+		const bool bAnimated = jValue.is_object() && !jValue["frames"].is_null();
+		const int nFrames = bAnimated ? jValue["frames"].int_value() : 1;
+		const double fFrameTime = bAnimated ? jValue["frametime"].number_value() : 0;
+		if ((!jValue.is_string() && !ReadSourceRect(jValue, SourceRect)) || (bAnimated && (nFrames < 1 || fFrameTime <= 0)))
 		{
 			pValueSprite = *static_cast<const Sprite*>(pReference);
 			return false;
@@ -68,13 +72,14 @@ struct SIOImageSpriteType : public SIOType
 		{
 			//a texture that failed to load has zero size, there is nothing to compare with then
 			const IntVec vTextureSize = Texture ? Texture.lock()->GetSize() : IntVec();
-			const IntVec vEnd = SourceRect.GetBottomRight();
+			const IntVec vEnd = SourceRect.GetBottomRight() + IntVec((nFrames - 1) * SourceRect.GetSize().x, 0);
 			if (vTextureSize != IntVec(0, 0) && (vEnd.x > vTextureSize.x || vEnd.y > vTextureSize.y))
 			{
 				pValueSprite = *static_cast<const Sprite*>(pReference);
 				return false;
 			}
 			pSprite->SetSourceRect(SourceRect);
+			pSprite->SetFrames(nFrames, fFrameTime);
 			pSprite->SetSize(SourceRect.GetSize());
 		}
 		pValueSprite = pSprite;
@@ -91,10 +96,16 @@ struct SIOImageSpriteType : public SIOType
 		{
 			const IntVec vPos = pSprite->GetSourceRect().GetUpperLeft();
 			const IntVec vSize = pSprite->GetSourceRect().GetSize();
-			return json11::Json::object{
+			json11::Json::object jSprite = {
 				{ "image", sPath },
 				{ "rect", json11::Json::array{ vPos.x, vPos.y, vSize.x, vSize.y } }
 			};
+			if (pSprite->GetFrames() > 1)
+			{
+				jSprite["frames"] = pSprite->GetFrames();
+				jSprite["frametime"] = pSprite->GetFrameTime();
+			}
+			return jSprite;
 		}
 		return json11::Json(sPath);
 	}
@@ -110,7 +121,9 @@ struct SIOImageSpriteType : public SIOType
 		const IntRect& RectB = pB->GetSourceRect();
 		return GetPath(pA) == GetPath(pB)
 			&& RectA.GetUpperLeft() == RectB.GetUpperLeft()
-			&& RectA.GetSize() == RectB.GetSize();
+			&& RectA.GetSize() == RectB.GetSize()
+			&& pA->GetFrames() == pB->GetFrames()
+			&& pA->GetFrameTime() == pB->GetFrameTime();
 	}
 
 	//copies share the sprite object

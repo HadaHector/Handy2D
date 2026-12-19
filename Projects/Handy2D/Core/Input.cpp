@@ -8,6 +8,7 @@ std::set<int> Input::m_aJustPressed;
 std::set<int> Input::m_aJustReleased;
 std::set<int> Input::m_aPressed;
 IntVec Input::m_vMousePos;
+int Input::m_nMouseWheel = 0;
 
 class SDLEventHandler
 {
@@ -62,6 +63,7 @@ class SDLEventHandler
 		}
 		break;
 		case SDL_MOUSEWHEEL:
+			Input::m_nMouseWheel += Event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -Event.wheel.y : Event.wheel.y;
 			break;
 		default:
 			break;
@@ -97,6 +99,7 @@ void Input::Update()
 	}
 	m_aJustReleased.clear();
 	m_aJustPressed.clear();
+	m_nMouseWheel = 0;
 
 	for (auto&& it : m_aPressed)
 	{

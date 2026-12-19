@@ -3,12 +3,14 @@
 #include <array>
 #include "IO/EnumStrings.h"
 #include "Data/DataLink.h"
+#include "Map/Pool.h"
 
 class CAsset;
 class CTileAsset;
 class CCliffAsset;
 class CEdgeAsset;
 class CRoadAsset;
+class CPoolAsset;
 
 
 struct SSpriteData
@@ -64,6 +66,13 @@ ENUM_STRINGS(STileSpriteData::ETileSpriteSlot,
 	{ STileSpriteData::ETileSpriteSlot::Ground, "ground" }
 )
 
+//where the map is seen from
+struct SMapView
+{
+	IntVec m_vOrigin; //where the upper left corner of tile 0,0 is in the view, at height 0
+	int m_nRotation = 0;
+};
+
 class CTiledMapRenderer : public CRenderLayer
 {
 public:
@@ -76,8 +85,18 @@ public:
 
 	void SetCamera(IntVec vPos, int nRotation);
 	IntVec GetTileScreenCoord(IntVec vPos) const;
-	IntVec GetTileScreenCoordPixel(IntVec vPos) const;
-	IntVec GetTileRenderPos(IntVec vTile) const; //where the tile's 64 wide sprites go on the screen, at height 0
+	IntVec GetTileScreenCoordPixel(IntVec vPos, int nRotation) const;
+	//The map is drawn in view coordinates: the pixels of the images, before zooming. Without zoom they are the same as on the screen.
+	IntVec GetTileRenderPos(IntVec vTile) const; //where the tile's 64 wide sprites go in the view, at height 0
+	IntVec ScreenToView(IntVec vScreenPos) const;
+	IntVec GetViewSize() const { return GetViewSize(m_nZoom); }
+	//every step is double size: 1: double, 0: original, -1: half, -2: quarter. vFixedPos: this point of the screen stays where it is.
+	void SetZoom(int nZoom, IntVec vFixedPos);
+	int GetZoom() const { return m_nZoom; }
+
+	//Draws the map around these tiles into a picture, as large as they fit into vSize. It has the rotation of the main view, but not its selector.
+	void RenderPreview(CRenderTarget& Target, IntVec vSize, const std::vector<IntVec>& aTiles, int nLevel);
+	void LookAt(const std::vector<IntVec>& aTiles, int nLevel); //moves the camera, the tiles will be in the middle
 	int GetRotation() const { return m_nRotation; }
 
 	virtual void Render() override;
@@ -98,8 +117,15 @@ public:
 	void Update();
 private:
 
+	IntVec GetViewSize(int nZoom) const;
+	void RenderTiles(const CRenderLayer& Layer, const SMapView& View, bool bPreview);
+	IntRect GetTileBounds(const std::vector<IntVec>& aTiles, int nLevel) const; //the rectangle around them if the origin of the view is 0,0
+	IntVec ViewToCamera(IntVec vPos) const; //GetTileScreenCoordPixel backwards, rounded
+
 	IntVec m_vCameraPos;
 	int m_nRotation = 0;
+	int m_nZoom = 0;
+	CRenderTarget m_ZoomTarget; //the zoomed map is drawn in its original size first, so the tiles always fit together
 
 	IntVec m_vTileSize = { 32,16 };
 	IntVec m_vTileSizePixel = { 2,1 };
@@ -139,6 +165,19 @@ struct SRoad
 	int GetEdgeHeight(int nEdge) const; //level of the road at an edge, -1: it can't be connected there (the sides of a slope)
 };
 
+//One tile of a pool. Its rim is at the height of the ground, and it is drawn instead of the ground.
+struct SPoolTile
+{
+	int m_nHeight = 0; //level of the rim
+	int m_nPoolID = 0; //the pool it belongs to, only tiles of the same pool are connected
+	uint8_t m_nDepth = 0; //which depth of the pool type, tiles with different depths are connected too
+	//made by UpdatePoolTiles. Bits 0-3: connected over edge i, bits 4-7: the pool is filled around corner i, so there is no rim
+	uint8_t m_nConnections = 0;
+
+	bool IsConnected(int nEdge) const { return (m_nConnections & (1 << nEdge)) != 0; }
+	bool IsFilled(int nCorner) const { return (m_nConnections & (16 << nCorner)) != 0; }
+};
+
 //the terrain under a point of the screen
 struct STerrainHit
 {
@@ -156,7 +195,8 @@ enum EInteractionMode
 	EInteraction_WaterDown,
 	EInteraction_ObjectBuild,
 	EInteraction_EdgeBuild,
-	EInteraction_RoadBuild
+	EInteraction_RoadBuild,
+	EInteraction_PoolBuild
 };
 
 
@@ -207,6 +247,16 @@ public:
 	bool CreateRoad(uint8_t nRoadType, IntVec vPos);
 	void SetRoadToBuild(uint8_t nRoadType); //index into m_aRoadTypes
 
+	//A new pool without tiles and water
+	CPool& CreatePool(uint8_t nPoolType);
+	CPool* GetPool(int nID) const; //nullptr: there is no pool with this ID
+	double GetPoolCapacity(const CPool& Pool) const; //the amount of water when it is full
+	//Adds a tile to a pool, or changes the depth of one that it already has.
+	//false: not possible. The pool has to be empty and the tile next to it. The ground has to be flat, at the height of the pool,
+	//without natural water, a road or an other pool, and nothing around it can be lower.
+	bool AddPoolTile(CPool& Pool, IntVec vPos, uint8_t nDepth = 0);
+	void SetPoolToBuild(uint8_t nPoolType); //index into m_aPoolTypes
+
 	void SetInteractionMode(EInteractionMode eMode);
 
 private:
@@ -246,13 +296,28 @@ private:
 	void UpdateRoads(IntVec vPos); //the connections and sprites of the roads on one tile
 	void UpdateRoadSprites(IntVec vPos);
 
+	const SPoolTile* FindPoolTile(IntVec vPos, int nHeight) const; //nullptr: none (or not on the map)
+	void UpdatePoolTiles(IntVec vPos); //the connections and sprites of the pools on one tile
+	void UpdatePoolSprites(IntVec vPos);
+	const CPoolAsset* GetPoolAsset(const CPool& Pool) const;
+	//how much water there is if its surface is this far below the rim, in all the pools that share it
+	double GetWaterVolume(const CPool& Pool, int nSurface) const;
+	void UpdatePoolWater(); //filling and draining, and shows the changes on the tiles
+	void DrawPool(IntVec vTile, bool bStart); //the pool tool: starting on a pool extends that one, anywhere else starts a new one
+
 	IntVec m_vSize;
 	std::vector<STileData> m_aTiles;
 	std::vector<std::vector<SRoad>> m_aRoads; //the roads of each tile
 	std::vector<TDataLink<CRoadAsset>> m_aRoadTypes; //the road types used on this map, the roads refer to them by index
 	uint8_t m_nRoadToBuild = 0;
-	bool m_bDrawingRoad = false; //the mouse button is held since it was pressed on the map
-	IntVec m_vLastRoadTile = { -1,-1 }; //the last tile of the drawing
+	std::vector<std::vector<SPoolTile>> m_aPoolTiles; //the pool tiles of each tile
+	std::vector<std::unique_ptr<CPool>> m_aPools;
+	int m_nLastPoolID = 0;
+	int m_nDrawnPool = 0; //ID of the pool that is being drawn, 0: none
+	std::vector<TDataLink<CPoolAsset>> m_aPoolTypes; //the pool types used on this map
+	uint8_t m_nPoolToBuild = 0;
+	bool m_bDrawing = false; //the mouse button is held since it was pressed on the map
+	IntVec m_vLastDrawnTile = { -1,-1 }; //the last tile of the drawing
 	//the ground types used on this map, the tiles refer to them by index (STileData::m_nTileType)
 	std::vector<TDataLink<CTileAsset>> m_aTileTypes;
 	TDataLink<CCliffAsset> m_CliffType;

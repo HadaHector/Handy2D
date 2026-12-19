@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "SDL.h"
 #include "SDL_ttf.h"
 #include "Sprite.h"
@@ -44,13 +45,25 @@ void CImageSprite::Render(const CRenderLayer& Layer, Vec vOffset)
 	Src.y = Rect.y < Rect2.y ? Rect2.y - Rect.y : 0;
 	Src.x = (int)(Src.x * vOriginalSize.x / m_Size.x);
 	Src.y = (int)(Src.y *vOriginalSize.y / m_Size.y);
-	Src.x += m_SourceRect.GetUpperLeft().x;
-	Src.y += m_SourceRect.GetUpperLeft().y;
+	const IntVec vFramePos = GetFramePos();
+	Src.x += vFramePos.x;
+	Src.y += vFramePos.y;
 	Src.w = (int)(Result.w * (vOriginalSize.x / m_Size.x));
 	Src.h = (int)(Result.h * (vOriginalSize.y / m_Size.y));
 
 	RenderTexture(pData, Src, Result);
 	SDLManager::drawnum++;
+}
+
+IntVec CImageSprite::GetFramePos() const
+{
+	IntVec vPos = m_SourceRect.GetUpperLeft();
+	if (m_nFrames > 1 && m_fFrameTime > 0)
+	{
+		const int nFrame = (int)(fmod(Time::full, m_nFrames * m_fFrameTime) / m_fFrameTime);
+		vPos.x += (nFrame % m_nFrames) * m_SourceRect.GetSize().x;
+	}
+	return vPos;
 }
 
 void CImageSprite::RenderTexture(SDL_Texture* pTexture, const SDL_Rect& Src, const SDL_Rect& Dest) const
@@ -81,6 +94,41 @@ void CImageSprite::SetTexture(STextureRef pTexture)
 STextureRef CImageSprite::GetTexture()
 {
 	return m_pTexture;
+}
+
+//CFrameSprite
+
+void CFrameSprite::Render(const CRenderLayer& Layer, Vec vOffset)
+{
+	auto pTexture = m_pTexture.lock();
+	if (!pTexture) return;
+
+	SDL_Rect Dest = GetRect();
+	Dest.x += (int)vOffset.x;
+	Dest.y += (int)vOffset.y;
+	const IntVec vSrc = GetFramePos();
+	const IntVec vSrcSize = HasSourceRect() ? m_SourceRect.GetSize() : pTexture->GetSize();
+
+	//the corners are cut if there is no place for them
+	const int nBorderX = (std::min)(m_nBorder, (std::min)(Dest.w, vSrcSize.x) / 2);
+	const int nBorderY = (std::min)(m_nBorder, (std::min)(Dest.h, vSrcSize.y) / 2);
+
+	const int aSrcX[4] = { 0, nBorderX, vSrcSize.x - nBorderX, vSrcSize.x };
+	const int aSrcY[4] = { 0, nBorderY, vSrcSize.y - nBorderY, vSrcSize.y };
+	const int aDestX[4] = { 0, nBorderX, Dest.w - nBorderX, Dest.w };
+	const int aDestY[4] = { 0, nBorderY, Dest.h - nBorderY, Dest.h };
+
+	for (int y = 0; y < 3; ++y)
+	{
+		for (int x = 0; x < 3; ++x)
+		{
+			const SDL_Rect SrcPart = { vSrc.x + aSrcX[x], vSrc.y + aSrcY[y], aSrcX[x + 1] - aSrcX[x], aSrcY[y + 1] - aSrcY[y] };
+			const SDL_Rect DestPart = { Dest.x + aDestX[x], Dest.y + aDestY[y], aDestX[x + 1] - aDestX[x], aDestY[y + 1] - aDestY[y] };
+			if (SrcPart.w <= 0 || SrcPart.h <= 0 || DestPart.w <= 0 || DestPart.h <= 0) continue;
+			RenderTexture(pTexture->GetTexture(), SrcPart, DestPart);
+			SDLManager::drawnum++;
+		}
+	}
 }
 
 //CAnimSprite
@@ -154,11 +202,12 @@ void CAnimSprite::RefreshTileSizes()
 void CTextSprite::Render(const CRenderLayer & Layer, Vec vOffset)
 {
 	if (!m_pFont) return;
-	if (m_bCreateError) return;
 
-	if (!m_pTextTexture || m_sLastText != m_sText)
+	if (m_bChanged)
 	{
-		SDL_Surface* pSurface = TTF_RenderText_Blended(m_pFont, m_sText.c_str(), m_Color);
+		m_bChanged = false;
+		m_bCreateError = false;
+		SDL_Surface* pSurface = TTF_RenderUTF8_Blended(m_pFont, m_sText.c_str(), m_Color);
 		if (pSurface)
 		{
 			m_TextSize.x = (float) pSurface->w;
@@ -175,8 +224,10 @@ void CTextSprite::Render(const CRenderLayer & Layer, Vec vOffset)
 			m_bCreateError = true;
 		}
 	}
+	if (m_bCreateError) return;
 
 	SDL_Rect Rect = GetRect();
+	SDL_Rect Src = { 0, 0, (int)m_TextSize.x, (int)m_TextSize.y };
 	//egyelore egyfele mod van: kozepre igazit, ha tul kicsi
 	//majd kesobb lehetne tobb align
 	if (Rect.w > m_TextSize.x)
@@ -184,12 +235,22 @@ void CTextSprite::Render(const CRenderLayer & Layer, Vec vOffset)
 		Rect.x += (int) ((Rect.w - m_TextSize.x) * m_fAlignX);
 		Rect.w = (int) m_TextSize.x;
 	}
+	else //too long, the end that is away from the alignment is cut off
+	{
+		Src.x = (int)((m_TextSize.x - Rect.w) * m_fAlignX);
+		Src.w = Rect.w;
+	}
 	if (Rect.h > m_TextSize.y)
 	{
 		Rect.y += (int)((Rect.h - m_TextSize.y) * m_fAlignY);
 		Rect.h = (int) m_TextSize.y;
 	}
-	SDL_RenderCopy(SDLManager::Instance.GetRenderer(), m_pTextTexture, nullptr, &Rect);
+	else
+	{
+		Src.y = (int)((m_TextSize.y - Rect.h) * m_fAlignY);
+		Src.h = Rect.h;
+	}
+	SDL_RenderCopy(SDLManager::Instance.GetRenderer(), m_pTextTexture, &Src, &Rect);
 	SDLManager::drawnum++;
 }
 
@@ -203,4 +264,5 @@ void CTextSprite::SetFont(const std::string& sFont, int nFontSize)
 	m_sFont = sFont;
 	m_nFontSize = nFontSize;
 	m_pFont = FontCache::Instance.GetFont(sFont, nFontSize)->m_pFont;
+	m_bChanged = true;
 }

@@ -8,6 +8,7 @@
 #include "Map/TiledMapRenderer.h"
 #include "Assets/Asset.h"
 #include "Assets/EdgeAsset.h"
+#include "Gui/PoolWindow.h"
 
 const double PI = 3.141592653589793238463;
 
@@ -34,6 +35,7 @@ bool CSplashGame::Load()
 	CDataStore::GetInstance().LoadFile("assets/bush.json");
 	CDataStore::GetInstance().LoadFile("assets/fence.json");
 	CDataStore::GetInstance().LoadFile("assets/path.json");
+	CDataStore::GetInstance().LoadFile("assets/testpool.json");
 	CDataStore::GetInstance().LoadFile("assets/grass.json");
 	CDataStore::GetInstance().LoadFile("assets/sand.json");
 	CDataStore::GetInstance().LoadFile("assets/selector.json");
@@ -195,7 +197,34 @@ bool CSplashGame::Load()
 		m_pGui->GetRootElement()->AddChild(pRoadButton);
 	}
 
+	{
+		std::shared_ptr<CGuiImage> pPoolButton = PNEW(CGuiImage);
+		pPoolButton->SetImage("resources/gui/build_pool.png");
+		pPoolButton->AddClickEventListener([&](SClickEvent& Event) {
+			m_pTiledMap->SetPoolToBuild(0);
+			m_pTiledMap->SetInteractionMode(EInteraction_PoolBuild);
+			Event.m_bPropagation = false;
+		});
+		pPoolButton->SetSize({ 32,32 });
+		pPoolButton->SetPosition({ 256,0 });
+		m_pGui->GetRootElement()->AddChild(pPoolButton);
+	}
+
 	return true;
+}
+
+void CSplashGame::OpenPoolWindow(int nPoolID)
+{
+	PGuiElement& pWindow = m_mPoolWindows[nPoolID];
+	if (!pWindow)
+	{
+		//next to the mouse, but completely on the screen
+		pWindow = CPoolWindow::Create(m_pTiledMap, nPoolID);
+		const IntVec vMaxPos = m_pGui->GetRect().GetSize() - pWindow->GetSize();
+		const IntVec vPos = Input::GetMousePos() + IntVec(20, 20);
+		pWindow->SetPosition({ (std::max)(0, (std::min)(vPos.x, vMaxPos.x)), (std::max)(0, (std::min)(vPos.y, vMaxPos.y)) });
+	}
+	m_pGui->GetRootElement()->AddChild(pWindow);
 }
 
 

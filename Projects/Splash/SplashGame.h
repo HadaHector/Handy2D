@@ -19,12 +19,14 @@ class CSplashGame : public CGameLogic
 	static CSplashGame* m_pInstance;
 
 	PGuiElement pMenu;
+	std::map<int, PGuiElement> m_mPoolWindows; //by pool ID, also the closed ones, they remember their place
 
 public:
 	CSplashGame() { m_pInstance = this; }
 	virtual bool Load() override;
 	void Resize();
 	void UpdateGui();
+	void OpenPoolWindow(int nPoolID); //or brings it to the front if it is open
 	virtual void Update() override;
 	virtual void OnResize() override;
 	static CSplashGame* GetInstance() { return m_pInstance; }
