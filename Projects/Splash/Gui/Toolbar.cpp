@@ -54,6 +54,20 @@ PToolbar CToolbar::Create(CTiledMap* pMap)
 			pMap->SetInteractionMode(EInteraction_EdgeBuild);
 		} }
 	}));
+
+	//the game speed: slower, the speed, faster (also numpad - and +). The slowest is paused
+	pToolbar->m_pMap = pMap;
+	pToolbar->AddSeparator();
+	pToolbar->AddButton(g_sIcons + "slower.png", [pMap]() { pMap->ChangeGameSpeed(-1); });
+	pToolbar->m_pSpeed = PNEW(CGuiText);
+	pToolbar->m_pSpeed->SetFont("tahoma.ttf", 12);
+	pToolbar->m_pSpeed->SetColor({ 30,50,55,255 });
+	pToolbar->m_pSpeed->SetAlign(EHA_Center, EVA_Center);
+	pToolbar->m_pSpeed->SetPosition({ pToolbar->m_nNextX, g_nMargin });
+	pToolbar->m_pSpeed->SetSize({ 48, g_nButtonSize });
+	pToolbar->AddChild(pToolbar->m_pSpeed);
+	pToolbar->Extend(48);
+	pToolbar->AddButton(g_sIcons + "faster.png", [pMap]() { pMap->ChangeGameSpeed(1); });
 	return pToolbar;
 }
 
@@ -121,6 +135,13 @@ void CToolbar::Render()
 	for (STool& Tool : m_aTools)
 	{
 		Tool.m_pButton->SetSelected(Tool.m_pWindow->IsOpen());
+	}
+	if (m_pSpeed && m_pMap && m_pMap->GetGameSpeed() != m_fShownSpeed)
+	{
+		m_fShownSpeed = m_pMap->GetGameSpeed();
+		char sSpeed[16];
+		snprintf(sSpeed, sizeof(sSpeed), m_fShownSpeed <= 0 ? "Paused" : m_fShownSpeed < 1 ? "x%.2g" : "x%.0f", m_fShownSpeed);
+		m_pSpeed->SetText(sSpeed);
 	}
 	CGuiFrame::Render();
 }

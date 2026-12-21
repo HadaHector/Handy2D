@@ -205,6 +205,8 @@ void CSplashGame::Update()
 	if (Input::GetKey(KEY_F5).pressed) SaveMap();
 	if (Input::GetKey(KEY_F9).pressed) LoadMap();
 	if (Input::GetKey(KEY_F3).pressed) m_pTiledMap->CycleWalkView();
+	if (Input::GetKey(KEY_KP_PLUS).pressed) m_pTiledMap->ChangeGameSpeed(1);
+	if (Input::GetKey(KEY_KP_MINUS).pressed) m_pTiledMap->ChangeGameSpeed(-1);
 
 	m_pTiledMap->Update();
 

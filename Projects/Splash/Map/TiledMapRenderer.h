@@ -383,6 +383,10 @@ public:
 
 	void AddGuests(int nCount); //at random exits, if there are any
 	void SetGuestArrivalRate(float fPerSecond) { m_fGuestArrivalRate = fPerSecond; } //new guests come at the exits
+	//How fast the game goes: the guests and the pools. The camera and the tools don't change
+	void ChangeGameSpeed(int nSteps); //+1: the next faster speed, -1: the next slower. The slowest is paused
+	double GetGameSpeed() const;
+	double GetGameFrame() const { return Time::frame * GetGameSpeed(); } //the seconds of the game in this frame
 	int AddDestination(const std::vector<std::pair<IntVec, int>>& aPlaces); //surfaces: tile and level. Returns its index
 	//A debug view, it changes on every call: off, the regions (the outline of every walkable surface in the color of its region, the portals white),
 	//then the distance field of each destination (white: the destination, yellow to blue: near to far)
@@ -619,6 +623,7 @@ private:
 	int m_nExitDestination = -1;
 	float m_fGuestArrivalRate = 0; //guests per second
 	float m_fGuestArrival = 0; //when it gets to 1, a guest comes
+	int m_nGameSpeed = 3; //an index into the speeds, 0 is paused
 	std::vector<uint16_t> m_aSurfaceCrowd; //by surface index: the guests on it and the ones going there, counted every frame
 	std::vector<int> m_aBucketStart, m_aBucketGuests; //the guests of tile i are m_aBucketGuests[m_aBucketStart[i]] to [m_aBucketStart[i+1]], made every frame
 	int m_nWalkView = 0; //0: off, 1: regions, 2+: the field of a destination

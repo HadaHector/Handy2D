@@ -1468,6 +1468,22 @@ void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 	}
 }
 
+namespace
+{
+	const double g_aGameSpeeds[] = { 0, 0.25, 0.5, 1, 2, 4, 8 }; //0: paused
+	const int g_nGameSpeeds = sizeof(g_aGameSpeeds) / sizeof(g_aGameSpeeds[0]);
+}
+
+void CTiledMap::ChangeGameSpeed(int nSteps)
+{
+	m_nGameSpeed = (std::min)((std::max)(m_nGameSpeed + nSteps, 0), g_nGameSpeeds - 1);
+}
+
+double CTiledMap::GetGameSpeed() const
+{
+	return g_aGameSpeeds[m_nGameSpeed];
+}
+
 void CTiledMap::Update()
 {
 	UpdateGuests();
@@ -2932,7 +2948,7 @@ void CTiledMap::UpdatePoolWater()
 
 		if (pPool->GetState() == EPoolState::Filling || pPool->GetState() == EPoolState::Draining)
 		{
-			pPool->Update(Time::frame, GetPoolCapacity(*pPool));
+			pPool->Update(GetGameFrame(), GetPoolCapacity(*pPool));
 		}
 
 		//the deep parts are filled first: look for the highest surface that this much water can reach
@@ -3858,7 +3874,7 @@ void CTiledMap::SeparateGuests()
 	//Each guest looks at the ones on its tile and the 8 around it, on the same level, and steps away from the ones that are too close.
 	//A push never takes it to an other tile, so it stays on its road
 	const float fRadius = 0.25f; //in tiles
-	const float fPush = 0.8f * (float)Time::frame; //tiles per second, when they are at the same place
+	const float fPush = 0.8f * (float)GetGameFrame(); //tiles per second, when they are at the same place
 	const int nMaxLooks = 24; //in a big crowd it doesn't look at everyone
 	const int nCount = (int)m_Guests.GetCount();
 	if ((int)m_aBucketGuests.size() != nCount) return;
@@ -3911,9 +3927,15 @@ void CTiledMap::SeparateGuests()
 void CTiledMap::UpdateGuests()
 {
 	if (m_bWalkMapChanged) UpdateWalkMap();
+	if (GetGameFrame() <= 0)
+	{
+		//paused: they only have to be drawn
+		ShowGuests();
+		return;
+	}
 
 	//new guests come at the exits
-	m_fGuestArrival += m_fGuestArrivalRate * (float)Time::frame;
+	m_fGuestArrival += m_fGuestArrivalRate * (float)GetGameFrame();
 	if (m_fGuestArrival >= 1)
 	{
 		const int nNew = (int)m_fGuestArrival;
@@ -3923,7 +3945,7 @@ void CTiledMap::UpdateGuests()
 	CountCrowd();
 
 	std::vector<size_t> aLeaving;
-	const float fFrame = (float)Time::frame;
+	const float fFrame = (float)GetGameFrame();
 	const float fStep = g_fGuestSpeed * fFrame;
 	const size_t nCount = m_Guests.GetCount();
 	for (size_t i = 0; i < nCount; ++i)

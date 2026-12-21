@@ -25,4 +25,7 @@ private:
 
 	int m_nNextX = 0;
 	std::vector<STool> m_aTools;
+	CTiledMap* m_pMap = nullptr;
+	PGuiText m_pSpeed; //the game speed, between its buttons
+	double m_fShownSpeed = -1;
 };
