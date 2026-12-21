@@ -92,6 +92,14 @@ struct SSpriteHit
 	std::string m_sData;
 };
 
+//What the renderer needs to draw a guest
+struct SGuestSprite
+{
+	float m_fX = 0, m_fY = 0; //the place in its tile, from 0 to 1
+	int m_nHeight = 0; //in pixels, also the sort height
+	uint8_t m_nLook = 0;
+};
+
 class CTiledMapRenderer : public CRenderLayer
 {
 public:
@@ -136,6 +144,12 @@ public:
 	void ClearGhostTextures(); //they are made when a ghost needs them, and kept until this is called
 	void RemoveSprites(IntVec vTile, STileSpriteData::ETileSpriteSlot eSlot, const std::string& sData); //the ones with this m_sData
 
+	//The guests are drawn in the Guest slot of their tile from these, the map fills them every frame.
+	//The sprites of tile i are from m_aGuestTileStart[i] to m_aGuestTileStart[i+1]. The mouse doesn't hit them.
+	std::vector<SGuestSprite> m_aGuestSprites;
+	std::vector<int> m_aGuestTileStart;
+	std::vector<std::shared_ptr<CImageSprite>> m_aGuestLooks; //by SGuestSprite::m_nLook, shared by all the guests
+
 	IntVec GetTileUnderCursor() const { return m_vTileUnderCursor; } //the tile of the topmost sprite at the mouse, {-1,-1}: none
 
 	const SSpriteHit& GetSurfaceUnderCursor() const { return m_SurfaceUnderCursor; } //the same, but only the ground, the roads, the water and the cliffs, whatever is standing in front of them
@@ -147,6 +161,7 @@ private:
 	IntVec GetViewSize(int nZoom) const;
 	std::shared_ptr<CImageSprite> MakeGhostSprite(CImageSprite& Original);
 	void RenderTiles(const CRenderLayer& Layer, const SMapView& View, bool bPreview);
+	void RenderGuests(const CRenderLayer& Layer, int nTile, IntVec vTilePos, int nRotation, int nFrom, int nTo) const; //the ones of a tile in this layer
 	IntRect GetTileBounds(const std::vector<IntVec>& aTiles, int nLevel) const; //the rectangle around them if the origin of the view is 0,0
 	IntVec ViewToCamera(IntVec vPos) const; //GetTileScreenCoordPixel backwards, rounded
 
@@ -234,15 +249,77 @@ struct SPlacedEdge
 	int GetSecondHeight() const { return m_nHeight + (m_nSlope < 0 ? 1 : 0); } //at the next corner
 };
 
-//A person who walks around. For now they wander on the terrain without a goal.
-struct SGuest
+//Where guests can walk: one surface for every road of a tile (roads and floors are the same), with its links to the next tiles.
+//It is made from the roads and railings (CTiledMap::UpdateWalkMap), the guests never look at the roads themselves.
+struct SWalkSurface
 {
-	Vec m_vPos; //on the map, in tiles: tile x,y is from x to x+1
-	Vec m_vTarget; //where it walks now, on its tile or the next one
-	int m_nDirection = -1; //the edge it went over last, it likes to go on that way
-	double m_fWait = 0; //seconds it still stands there
-	IntVec m_vShownTile = { -1,-1 }; //the tile that has its sprite
-	std::vector<std::shared_ptr<CImageSprite>> m_aSprites; //one for every view rotation, they only differ in their place in the tile
+	int16_t m_nLevel = 0; //the m_nHeight of the road: its level, the lower end on a slope
+	int8_t m_nSlope = -1; //-1: flat, 0-3: the edge it goes up to
+	uint8_t m_nLinks = 0; //bit i: the guests can go over edge i
+	int16_t m_aNextLevel[4] = {}; //the level of the surface they get to on the next tile, if there is a link
+	uint8_t m_nRegion = 0; //its region in its chunk
+
+	bool HasLink(int nEdge) const { return (m_nLinks & (1 << nEdge)) != 0; }
+	float GetHeight(float u, float v) const; //in levels, at a point of the tile: u and v go from 0 to 1, from corner 0 to corners 1 and 3
+};
+
+//The walk map is cut into chunks of s_nWalkChunkSize x s_nWalkChunkSize tiles, a change only makes its chunks again.
+//A region is a group of surfaces in one chunk that are connected inside the chunk: a short path, a wide road, a plaza, a part of a bridge.
+//The guests can go between regions through portals. Regions are known everywhere by their ID: chunk index * 256 + their index in the chunk.
+static const int s_nWalkChunkSize = 8;
+
+struct SWalkRegion
+{
+	int m_nSurfaces = 0;
+	std::vector<int> m_aPortals; //indices into CTiledMap::m_aPortals
+};
+
+struct SWalkChunk
+{
+	std::vector<SWalkSurface> m_aSurfaces;
+	std::vector<uint16_t> m_aFirst; //the surfaces of the chunk's tile i (in rows) are from m_aFirst[i] to m_aFirst[i+1]
+	std::vector<SWalkRegion> m_aRegions; //at most 256
+	bool m_bChanged = true;
+};
+
+//Where two regions of neighbouring chunks meet: a run of tiles along the border of the chunks, where the guests can go over.
+//One side is always the left or upper chunk, the portal goes over the right (edge 1) or lower (edge 2) edge of its tiles.
+struct SPortal
+{
+	IntVec m_vTile; //the first tile on side A
+	int8_t m_nEdge = 1; //1: to +x, 2: to +y. The tiles of the run go along the other axis
+	int m_nLength = 1;
+	int m_nRegionA = 0, m_nRegionB = 0; //IDs
+};
+
+//A place the guests can go to: one or more surfaces (tile and level).
+//Its distance field says for every surface of the walk map how many steps it is from there, so a guest only looks at the tiles next to it.
+struct SDestination
+{
+	std::vector<std::pair<IntVec, int>> m_aPlaces;
+	std::vector<uint16_t> m_aDistance; //by the index of the surface in the whole walk map (CTiledMap::GetSurfaceIndex), 0xFFFF: no way there
+	bool m_bExit = false; //the exits of the map: the guests only go there to leave
+};
+
+//The guests, in arrays: one element for each guest in every array. They are only walking around for now.
+struct SGuestList
+{
+	std::vector<Vec> m_aPos; //on the map, in tiles: tile x,y is from x to x+1
+	std::vector<Vec> m_aTarget; //where it walks now, on its tile or the next one
+	std::vector<int16_t> m_aLevel; //the surface it is on, on the tile of m_aPos
+	std::vector<int16_t> m_aTargetLevel; //the surface of the target
+	std::vector<int8_t> m_aDirection; //the edge it went over last, it likes to go on that way. -1: none
+	std::vector<float> m_aWait; //seconds it still stands there
+	std::vector<uint8_t> m_aLook; //which image
+	std::vector<int16_t> m_aDestination; //where it goes, an index into CTiledMap::m_aDestinations. -1: it just walks around
+	std::vector<uint8_t> m_aSlack; //how many steps it can still go out of the shortest way, on the way to its destination
+	std::vector<float> m_aLane; //how far right of the middle of the tiles it likes to walk, in tiles
+	std::vector<uint8_t> m_aVisits; //how many places it still goes to before it leaves
+
+	size_t GetCount() const { return m_aPos.size(); }
+	void Clear();
+	void Add(Vec vPos, int nLevel, uint8_t nLook);
+	void Remove(size_t nGuest); //the last one is moved to its place
 };
 
 //the terrain under a point of the screen
@@ -304,7 +381,12 @@ public:
 	bool SaveToFile(const std::string& sPath, std::string& sError) const;
 	bool LoadFromFile(const std::string& sPath, std::string& sError);
 
-	void AddGuests(int nCount); //at random places where they can stand
+	void AddGuests(int nCount); //at random exits, if there are any
+	void SetGuestArrivalRate(float fPerSecond) { m_fGuestArrivalRate = fPerSecond; } //new guests come at the exits
+	int AddDestination(const std::vector<std::pair<IntVec, int>>& aPlaces); //surfaces: tile and level. Returns its index
+	//A debug view, it changes on every call: off, the regions (the outline of every walkable surface in the color of its region, the portals white),
+	//then the distance field of each destination (white: the destination, yellow to blue: near to far)
+	void CycleWalkView();
 	//Moves the land up (nDirection 1) or down (-1) by one level. Going up only the lowest corners of these tiles move, going down
 	//only the highest ones, so uneven land becomes flat first. nCorner: only this corner of them, -1: all.
 	//Corners next to each other on a tile can only be one level apart, so the others are pulled along when needed.
@@ -468,11 +550,25 @@ private:
 	double GetWaterVolume(const CPool& Pool, int nSurface) const;
 	void UpdatePoolWater(); //filling and draining, and shows the changes on the tiles
 	//the guests
-	bool CanStandOn(IntVec vPos) const; //dry ground, without a pool or an object on it
-	bool CanWalk(IntVec vFrom, int nEdge) const; //to the next tile over this edge, without a step or a railing there
-	double GetGroundHeightAt(Vec vPos) const; //in levels, the ground is folded like the images
-	void PickGuestTarget(SGuest& Guest);
+	//the walk map
+	void MarkWalkChanged(IntVec vPos); //the roads or railings of this tile changed: its chunk, and the chunks next to it
+	void UpdateWalkMap(); //makes the changed chunks again from the roads and railings, then the portals
+	void UpdateWalkChunk(int nChunk); //its surfaces and regions
+	void UpdatePortals();
+	void UpdateRegionView(); //the debug view
+	const SWalkSurface* FindWalkSurface(IntVec vPos, int nLevel) const; //nullptr: none (or not on the map)
+	int GetChunkIndex(IntVec vPos) const { return (vPos.y / s_nWalkChunkSize) * m_vChunks.x + vPos.x / s_nWalkChunkSize; }
+	int GetRegionID(IntVec vPos, const SWalkSurface& Surface) const { return GetChunkIndex(vPos) * 256 + Surface.m_nRegion; }
+	std::vector<std::pair<IntVec, int>> GetWalkPlaces() const; //every surface: its tile and level
+	int GetSurfaceIndex(IntVec vPos, int nLevel) const; //in the whole walk map, -1: none
+	void UpdateField(SDestination& Destination);
+	void PickDestination(size_t nGuest); //a random one it can get to from where it is
+	void CountCrowd(); //m_aSurfaceCrowd, and the guests by tiles
+	void SeparateGuests(); //pushes the ones that are too close apart
+	bool IsRailingAt(IntVec vPos, int nEdge, int nFirst, int nSecond) const; //a railing on this edge, with its ends at these levels
+	bool PickGuestTarget(size_t nGuest); //false: it left the map
 	void UpdateGuests();
+	void ShowGuests(); //puts them into the renderer's lists
 	void DrawPool(IntVec vTile, bool bStart); //the pool tool: starting on a pool extends that one, anywhere else starts a new one
 
 	IntVec m_vSize;
@@ -512,6 +608,19 @@ private:
 	const CEdgeAsset* m_pEdgeToBuild = nullptr;
 	STileData m_EdgeSurface; //what is under the mouse while railings are built
 	EInteractionMode m_eMode = EInteraction_Select;
-	std::vector<SGuest> m_aGuests;
+	SGuestList m_Guests;
+	std::vector<SWalkChunk> m_aWalkChunks;
+	IntVec m_vChunks; //how many chunks there are in each direction
+	std::vector<SPortal> m_aPortals;
+	bool m_bWalkMapChanged = true; //a chunk changed
+	std::vector<int> m_aChunkSurfaceStart; //the index of the first surface of each chunk in the whole walk map, and the count of all at the end
+	std::vector<SDestination> m_aDestinations;
+	//The exits are the surfaces on the border of the map, one destination has all of them, so its field leads to the nearest one
+	int m_nExitDestination = -1;
+	float m_fGuestArrivalRate = 0; //guests per second
+	float m_fGuestArrival = 0; //when it gets to 1, a guest comes
+	std::vector<uint16_t> m_aSurfaceCrowd; //by surface index: the guests on it and the ones going there, counted every frame
+	std::vector<int> m_aBucketStart, m_aBucketGuests; //the guests of tile i are m_aBucketGuests[m_aBucketStart[i]] to [m_aBucketStart[i+1]], made every frame
+	int m_nWalkView = 0; //0: off, 1: regions, 2+: the field of a destination
 	std::mt19937 m_Random{ std::random_device{}() };
 };

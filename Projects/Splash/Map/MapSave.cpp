@@ -406,8 +406,8 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 	}
 
 	//the old map is gone from here. The guests aren't saved yet, the same number of new ones come
-	const int nGuests = (int)m_aGuests.size();
-	m_aGuests.clear();
+	const int nGuests = (int)m_Guests.GetCount();
+	m_Guests.Clear();
 	m_Renderer.ClearSelector();
 	m_Renderer.ClearGhost();
 	m_aTiles.clear();
@@ -563,6 +563,8 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		}
 	}
 
+	m_aWalkChunks.clear(); //everything is made again
+	m_bWalkMapChanged = true;
 	AddGuests(nGuests);
 
 	if (nSkipped > 0)

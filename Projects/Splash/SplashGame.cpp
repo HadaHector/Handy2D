@@ -204,6 +204,7 @@ void CSplashGame::Update()
 
 	if (Input::GetKey(KEY_F5).pressed) SaveMap();
 	if (Input::GetKey(KEY_F9).pressed) LoadMap();
+	if (Input::GetKey(KEY_F3).pressed) m_pTiledMap->CycleWalkView();
 
 	m_pTiledMap->Update();
 

@@ -223,6 +223,11 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 
 				for (unsigned int slot = 0; slot < g_aSlotRenderOrder[nRotation].size(); ++slot)
 				{
+					if (g_aSlotRenderOrder[nRotation][slot] == STileSpriteData::Guest)
+					{
+						RenderGuests(Layer, y * m_vSize.x + x, vTilePos, nRotation, nFrom, nTo);
+						continue;
+					}
 					std::vector<SSpriteData>& aTiles = Tile.m_aSprites[g_aSlotRenderOrder[nRotation][slot]];
 					for (unsigned int i = 0; i < aTiles.size(); ++i)
 					{
@@ -230,7 +235,6 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 
 						const bool bGhost = aTiles[i].m_sData == "ghost";
 						if (bPreview && (bGhost || aTiles[i].m_sData == "selector")) continue;
-						const bool bHit = !bGhost && aTiles[i].m_sData != "guest"; //the mouse goes through them to what is below
 
 						Vec vRenderPos = vTilePos;
 						vRenderPos.y -= aTiles[i].m_nHeight;
@@ -263,7 +267,7 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 						Rect.SetPos(vRenderPos);
 						Rect.SetSize(pSprite->GetSize());
 						IntVec vMousePos = ScreenToView(Input::GetMousePos());
-						if (!bPreview && bHit && Rect.IsInside(vMousePos))
+						if (!bPreview && !bGhost && Rect.IsInside(vMousePos))
 						{
 							SSpriteBinding Binding;
 							Binding.m_Hit.m_vTile = { x,y };
@@ -283,6 +287,43 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 		}
 	}
 
+}
+
+void CTiledMapRenderer::RenderGuests(const CRenderLayer& Layer, int nTile, IntVec vTilePos, int nRotation, int nFrom, int nTo) const
+{
+	if (nTile + 1 >= (int)m_aGuestTileStart.size()) return;
+	const int nFirst = m_aGuestTileStart[nTile], nLast = m_aGuestTileStart[nTile + 1];
+	if (nFirst == nLast) return;
+
+	//their place on the screen, the farther ones are drawn first
+	struct SPlace { float m_fX, m_fY; const SGuestSprite* m_pSprite; };
+	SPlace aPlaces[64];
+	int nCount = 0;
+	for (int i = nFirst; i < nLast && nCount < 64; ++i)
+	{
+		const SGuestSprite& Sprite = m_aGuestSprites[i];
+		if (Sprite.m_nHeight < nFrom || Sprite.m_nHeight >= nTo || Sprite.m_nLook >= m_aGuestLooks.size()) continue;
+
+		//a and b are the tile coordinates as seen in the view, from the middle of the tile
+		const float cx = Sprite.m_fX - 0.5f, cy = Sprite.m_fY - 0.5f;
+		float a = cx, b = cy;
+		switch (nRotation)
+		{
+		case 1: a = -cy; b = cx; break;
+		case 2: a = -cx; b = -cy; break;
+		case 3: a = cy; b = -cx; break;
+		}
+		aPlaces[nCount++] = { 32 + (a - b) * 32, 16 + (a + b) * 16 - Sprite.m_nHeight, &Sprite };
+	}
+	std::sort(aPlaces, aPlaces + nCount, [](const SPlace& A, const SPlace& B) { return A.m_fY + A.m_pSprite->m_nHeight < B.m_fY + B.m_pSprite->m_nHeight; });
+
+	for (int i = 0; i < nCount; ++i)
+	{
+		const std::shared_ptr<CImageSprite>& pLook = m_aGuestLooks[aPlaces[i].m_pSprite->m_nLook];
+		const Vec vSize = pLook->GetSize();
+		pLook->SetPos(Vec(std::round(aPlaces[i].m_fX) - std::floor(vSize.x / 2), std::round(aPlaces[i].m_fY) - vSize.y + 1));
+		pLook->Render(Layer, Vec((float)vTilePos.x, (float)vTilePos.y));
+	}
 }
 
 void CTiledMapRenderer::HandleEvents()
@@ -750,11 +791,20 @@ void CTiledMap::InitTestMap()
 			AddTestRoad({ nMiddle - 1 + i,nMiddle }, nGround + 3);
 			AddTestRoad({ nTo - 1 - i,nMiddle }, nGround + i, 3);
 		}
+
+		//two ways out of the map: from the left side of the upper loop, and down from the lower loop
+		for (int x = 0; x < nFrom; ++x) AddTestRoad({ x,nMiddle }, nGround);
+		for (int y = nTo + 1; y < vMapSize.y; ++y) AddTestRoad({ nTo,y }, nGround);
+
+		//places for the guests to go to: two corners, and the top of the bridge
+		AddDestination({ { { nFrom,nFrom }, nGround } });
+		AddDestination({ { { nTo,nTo }, nGround } });
+		AddDestination({ { { nMiddle,nMiddle }, nGround + 3 } });
 	}
 	
 
 	
-	AddGuests(30);
+	SetGuestArrivalRate(1);
 }
 
 
@@ -2108,6 +2158,7 @@ bool CTiledMap::HasOwnRailing(const SRoad& Road, IntVec vPos, int nEdge) const
 
 void CTiledMap::RemoveLooseEdges(IntVec vPos)
 {
+	MarkWalkChanged(vPos);
 	const int* aGround = GetTileData(vPos).m_aHeights;
 	std::vector<SPlacedEdge>& aEdges = m_aEdges[vPos.y * m_vSize.x + vPos.x];
 	for (size_t i = 0; i < aEdges.size(); )
@@ -2130,6 +2181,7 @@ void CTiledMap::RemoveLooseEdges(IntVec vPos)
 bool CTiledMap::CreateEdge(const CEdgeAsset* pAsset, IntVec vPos, int nEdge, const STileData& Surface)
 {
 	if (!pAsset || !CanPlaceEdge(nEdge, Surface)) return false;
+	MarkWalkChanged(vPos);
 
 	const SSpriteData Sprite = GetEdgeSprite(*pAsset, nEdge, Surface);
 	const int nLower = Sprite.m_nSortHeight / 16;
@@ -2597,6 +2649,7 @@ std::vector<CTiledMap::SlotSprite> CTiledMap::GetSupportSprites(const SRoad& Roa
 
 void CTiledMap::UpdateRoadSprites(IntVec vPos)
 {
+	MarkWalkChanged(vPos); //every change of the roads comes here, also the ones by the terrain
 	m_Renderer.RemoveSprites(vPos, STileSpriteData::Ground, "road");
 	for (int nSlot = STileSpriteData::Support0; nSlot <= STileSpriteData::SupportMiddle; ++nSlot)
 	{
@@ -2749,6 +2802,7 @@ bool CTiledMap::RemovePoolTile(IntVec vPos, int nHeight)
 bool CTiledMap::RemoveAt(const SSpriteHit& Hit)
 {
 	if (Hit.m_vTile == IntVec(-1, -1)) return false;
+	MarkWalkChanged(Hit.m_vTile);
 	const int nIndex = Hit.m_vTile.y * m_vSize.x + Hit.m_vTile.x;
 
 	if (Hit.m_eSlot == STileSpriteData::Ground)
@@ -3068,180 +3122,877 @@ void CTiledMap::SetInteractionMode(EInteractionMode eMode)
 
 namespace
 {
-	const double g_fGuestSpeed = 0.7; //tiles per second
+	const float g_fGuestSpeed = 0.7f; //tiles per second
 	const char* g_sGuestImage = "resources/guests/guests.png"; //the looks of the guests side by side
 	const IntVec g_vGuestSize = { 10,24 };
 	const int g_nGuestLooks = 4;
 	const IntVec s_aGuestDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } }; //over edge i
 }
 
-void CTiledMap::AddGuests(int nCount)
+float SWalkSurface::GetHeight(float u, float v) const
 {
-	const STextureRef Texture = CTexture::LoadTexture(g_sGuestImage, "", true);
-	std::vector<IntVec> aPlaces;
-	for (int y = 0; y < m_vSize.y; ++y)
+	//a road is always a plane: the corners at the edge it goes up to are one higher
+	auto Corner = [this](int nCorner) { return (float)m_nLevel + (m_nSlope >= 0 && (nCorner == m_nSlope || nCorner == (m_nSlope + 1) % 4) ? 1.f : 0.f); };
+	const float h0 = Corner(0), h1 = Corner(1), h2 = Corner(2), h3 = Corner(3);
+	return h0 + (h1 - h0) * u + (h3 - h0) * v + (h0 - h1 + h2 - h3) * u * v;
+}
+
+void SGuestList::Clear()
+{
+	*this = SGuestList();
+}
+
+void SGuestList::Add(Vec vPos, int nLevel, uint8_t nLook)
+{
+	m_aPos.push_back(vPos);
+	m_aTarget.push_back(vPos);
+	m_aLevel.push_back((int16_t)nLevel);
+	m_aTargetLevel.push_back((int16_t)nLevel);
+	m_aDirection.push_back(-1);
+	m_aWait.push_back(0);
+	m_aLook.push_back(nLook);
+	m_aDestination.push_back(-1);
+	m_aSlack.push_back(0);
+	m_aLane.push_back(0);
+	m_aVisits.push_back(0);
+}
+
+void SGuestList::Remove(size_t nGuest)
+{
+	auto RemoveFrom = [nGuest](auto& aValues)
 	{
-		for (int x = 0; x < m_vSize.x; ++x)
+		aValues[nGuest] = aValues.back();
+		aValues.pop_back();
+	};
+	RemoveFrom(m_aPos);
+	RemoveFrom(m_aTarget);
+	RemoveFrom(m_aLevel);
+	RemoveFrom(m_aTargetLevel);
+	RemoveFrom(m_aDirection);
+	RemoveFrom(m_aWait);
+	RemoveFrom(m_aLook);
+	RemoveFrom(m_aDestination);
+	RemoveFrom(m_aSlack);
+	RemoveFrom(m_aLane);
+	RemoveFrom(m_aVisits);
+}
+
+bool CTiledMap::IsRailingAt(IntVec vPos, int nEdge, int nFirst, int nSecond) const
+{
+	for (const SPlacedEdge& Edge : m_aEdges[vPos.y * m_vSize.x + vPos.x])
+	{
+		if (Edge.m_nEdge == nEdge && Edge.GetFirstHeight() == nFirst && Edge.GetSecondHeight() == nSecond) return true;
+	}
+	return false;
+}
+
+void CTiledMap::MarkWalkChanged(IntVec vPos)
+{
+	m_bWalkMapChanged = true;
+	if (m_aWalkChunks.empty()) return; //everything is made at once
+	//the links of a tile look at the roads and railings of the tiles next to it
+	for (const IntVec& vOffset : { IntVec(0,0), IntVec(0,-1), IntVec(1,0), IntVec(0,1), IntVec(-1,0) })
+	{
+		const IntVec vTile = vPos + vOffset;
+		if (vTile.x < 0 || vTile.x >= m_vSize.x || vTile.y < 0 || vTile.y >= m_vSize.y) continue;
+		m_aWalkChunks[GetChunkIndex(vTile)].m_bChanged = true;
+	}
+}
+
+void CTiledMap::UpdateWalkMap()
+{
+	m_bWalkMapChanged = false;
+	const IntVec vChunks = { (m_vSize.x + s_nWalkChunkSize - 1) / s_nWalkChunkSize, (m_vSize.y + s_nWalkChunkSize - 1) / s_nWalkChunkSize };
+	if (vChunks != m_vChunks || (int)m_aWalkChunks.size() != vChunks.x * vChunks.y)
+	{
+		m_vChunks = vChunks;
+		m_aWalkChunks.assign(vChunks.x * vChunks.y, SWalkChunk());
+	}
+	for (int n = 0; n < (int)m_aWalkChunks.size(); ++n)
+	{
+		if (m_aWalkChunks[n].m_bChanged) UpdateWalkChunk(n);
+	}
+	UpdatePortals();
+	m_aChunkSurfaceStart.assign(m_aWalkChunks.size() + 1, 0);
+	for (size_t n = 0; n < m_aWalkChunks.size(); ++n) m_aChunkSurfaceStart[n + 1] = m_aChunkSurfaceStart[n] + (int)m_aWalkChunks[n].m_aSurfaces.size();
+	//the exits: every surface on the border of the map
+	if (m_nExitDestination < 0)
+	{
+		SDestination Exits;
+		Exits.m_bExit = true;
+		m_aDestinations.push_back(Exits);
+		m_nExitDestination = (int)m_aDestinations.size() - 1;
+	}
+	std::vector<std::pair<IntVec, int>>& aExits = m_aDestinations[m_nExitDestination].m_aPlaces;
+	aExits.clear();
+	for (const std::pair<IntVec, int>& Place : GetWalkPlaces())
+	{
+		if (Place.first.x == 0 || Place.first.y == 0 || Place.first.x == m_vSize.x - 1 || Place.first.y == m_vSize.y - 1) aExits.push_back(Place);
+	}
+
+	//The surfaces got new indices, every field is made again. Later this can be spread over frames, and skipped for the fields the change can't affect
+	for (SDestination& Destination : m_aDestinations) UpdateField(Destination);
+
+	//the guests whose road is gone go to an other one, the ones whose target is gone choose again
+	std::vector<std::pair<IntVec, int>> aPlaces;
+	for (size_t i = 0; i < m_Guests.GetCount(); ++i)
+	{
+		const Vec vPos = m_Guests.m_aPos[i];
+		const IntVec vTile = { (int)std::floor(vPos.x), (int)std::floor(vPos.y) };
+		const Vec vTarget = m_Guests.m_aTarget[i];
+		const IntVec vTargetTile = { (int)std::floor(vTarget.x), (int)std::floor(vTarget.y) };
+		const SWalkSurface* pSurface = FindWalkSurface(vTile, m_Guests.m_aLevel[i]);
+		if (!pSurface)
 		{
-			if (CanStandOn({ x,y })) aPlaces.push_back({ x,y });
+			if (aPlaces.empty()) aPlaces = GetWalkPlaces();
+			if (aPlaces.empty()) break;
+			const std::pair<IntVec, int>& Place = aPlaces[std::uniform_int_distribution<size_t>(0, aPlaces.size() - 1)(m_Random)];
+			std::uniform_real_distribution<float> Offset(0.2f, 0.8f);
+			m_Guests.m_aPos[i] = Vec(Place.first.x + Offset(m_Random), Place.first.y + Offset(m_Random));
+			m_Guests.m_aLevel[i] = (int16_t)Place.second;
+			m_Guests.m_aTarget[i] = m_Guests.m_aPos[i];
+			m_Guests.m_aTargetLevel[i] = (int16_t)Place.second;
+			m_Guests.m_aDirection[i] = -1;
+		}
+		else if (vTargetTile != vTile)
+		{
+			//the link it is walking over can be gone
+			int nEdge = -1;
+			for (int k = 0; k < 4; ++k)
+			{
+				if (vTile + s_aGuestDirections[k] == vTargetTile) nEdge = k;
+			}
+			if (nEdge == -1 || !pSurface->HasLink(nEdge) || pSurface->m_aNextLevel[nEdge] != m_Guests.m_aTargetLevel[i])
+			{
+				m_Guests.m_aTarget[i] = vPos;
+				m_Guests.m_aTargetLevel[i] = m_Guests.m_aLevel[i];
+			}
 		}
 	}
-	if (aPlaces.empty()) return;
 
-	std::uniform_real_distribution<float> Offset(0.2f, 0.8f);
-	for (int n = 0; n < nCount; ++n)
+	if (m_nWalkView != 0) UpdateRegionView();
+}
+
+void CTiledMap::UpdateWalkChunk(int nChunk)
+{
+	SWalkChunk& Chunk = m_aWalkChunks[nChunk];
+	Chunk.m_bChanged = false;
+	Chunk.m_aSurfaces.clear();
+	Chunk.m_aRegions.clear();
+	Chunk.m_aFirst.assign(s_nWalkChunkSize * s_nWalkChunkSize + 1, 0);
+	const IntVec vOrigin = { (nChunk % m_vChunks.x) * s_nWalkChunkSize, (nChunk / m_vChunks.x) * s_nWalkChunkSize };
+
+	//the surfaces: one for every road, with its links
+	for (int nTile = 0; nTile < s_nWalkChunkSize * s_nWalkChunkSize; ++nTile)
 	{
-		const IntVec vTile = aPlaces[std::uniform_int_distribution<size_t>(0, aPlaces.size() - 1)(m_Random)];
-		const int nLook = std::uniform_int_distribution<int>(0, g_nGuestLooks - 1)(m_Random);
-		SGuest Guest;
-		Guest.m_vPos = Vec(vTile.x + Offset(m_Random), vTile.y + Offset(m_Random));
-		Guest.m_vTarget = Guest.m_vPos;
-		Guest.m_fWait = std::uniform_real_distribution<double>(0, 2)(m_Random);
+		Chunk.m_aFirst[nTile] = (uint16_t)Chunk.m_aSurfaces.size();
+		const IntVec vPos = vOrigin + IntVec(nTile % s_nWalkChunkSize, nTile / s_nWalkChunkSize);
+		if (vPos.x >= m_vSize.x || vPos.y >= m_vSize.y) continue;
+		for (const SRoad& Road : m_aRoads[vPos.y * m_vSize.x + vPos.x])
+		{
+			SWalkSurface Surface;
+			Surface.m_nLevel = (int16_t)Road.m_nHeight;
+			Surface.m_nSlope = (int8_t)Road.m_nSlope;
+			for (int i = 0; i < 4; ++i)
+			{
+				//connected roads, if a railing doesn't close the way, on either side of the edge
+				if (!Road.IsConnected(i)) continue;
+				const int nFirst = Road.GetCornerHeight(i), nSecond = Road.GetCornerHeight((i + 1) % 4);
+				const IntVec vNext = vPos + s_aGuestDirections[i];
+				const SRoad* pNext = FindRoad(vNext, (i + 2) % 4, Road.GetEdgeHeight(i));
+				if (!pNext || IsRailingAt(vPos, i, nFirst, nSecond) || IsRailingAt(vNext, (i + 2) % 4, nSecond, nFirst)) continue;
+				Surface.m_nLinks |= 1 << i;
+				Surface.m_aNextLevel[i] = (int16_t)pNext->m_nHeight;
+			}
+			Chunk.m_aSurfaces.push_back(Surface);
+		}
+	}
+	Chunk.m_aFirst[s_nWalkChunkSize * s_nWalkChunkSize] = (uint16_t)Chunk.m_aSurfaces.size();
+
+	//The regions: flood fill over the links that stay in the chunk. Over 256 regions the rest is put into the last one
+	const int nNone = -1;
+	std::vector<int> aRegions(Chunk.m_aSurfaces.size(), nNone);
+	auto FindInChunk = [&](IntVec vLocal, int nLevel)
+	{
+		const int nTile = vLocal.y * s_nWalkChunkSize + vLocal.x;
+		for (int n = Chunk.m_aFirst[nTile]; n < Chunk.m_aFirst[nTile + 1]; ++n)
+		{
+			if (Chunk.m_aSurfaces[n].m_nLevel == nLevel) return n;
+		}
+		return nNone;
+	};
+	std::vector<std::pair<int, IntVec>> aQueue; //surface index, tile in the chunk
+	for (int nTile = 0; nTile < s_nWalkChunkSize * s_nWalkChunkSize; ++nTile)
+	{
+		for (int nStart = Chunk.m_aFirst[nTile]; nStart < Chunk.m_aFirst[nTile + 1]; ++nStart)
+		{
+			if (aRegions[nStart] != nNone) continue;
+			const int nRegion = (std::min)((int)Chunk.m_aRegions.size(), 255);
+			if (nRegion == (int)Chunk.m_aRegions.size()) Chunk.m_aRegions.push_back(SWalkRegion());
+			aQueue.assign(1, { nStart, IntVec(nTile % s_nWalkChunkSize, nTile / s_nWalkChunkSize) });
+			aRegions[nStart] = nRegion;
+			for (size_t q = 0; q < aQueue.size(); ++q)
+			{
+				const int nSurface = aQueue[q].first;
+				const IntVec vLocal = aQueue[q].second;
+				const SWalkSurface& Surface = Chunk.m_aSurfaces[nSurface];
+				++Chunk.m_aRegions[nRegion].m_nSurfaces;
+				for (int i = 0; i < 4; ++i)
+				{
+					if (!Surface.HasLink(i)) continue;
+					const IntVec vNext = vLocal + s_aGuestDirections[i];
+					if (vNext.x < 0 || vNext.x >= s_nWalkChunkSize || vNext.y < 0 || vNext.y >= s_nWalkChunkSize) continue;
+					const int nNext = FindInChunk(vNext, Surface.m_aNextLevel[i]);
+					if (nNext == nNone || aRegions[nNext] != nNone) continue;
+					aRegions[nNext] = nRegion;
+					aQueue.push_back({ nNext, vNext });
+				}
+			}
+		}
+	}
+	for (size_t n = 0; n < Chunk.m_aSurfaces.size(); ++n) Chunk.m_aSurfaces[n].m_nRegion = (uint8_t)aRegions[n];
+}
+
+void CTiledMap::UpdatePortals()
+{
+	//Along every border of the chunks: the links that go over it, by the pair of regions they connect.
+	//A pair that goes on from the previous tile of the border makes that portal longer
+	m_aPortals.clear();
+	for (SWalkChunk& Chunk : m_aWalkChunks)
+	{
+		for (SWalkRegion& Region : Chunk.m_aRegions) Region.m_aPortals.clear();
+	}
+
+	std::map<std::pair<int, int>, int> mOpen, mNext; //pair of regions -> portal
+	auto AddLinks = [&](IntVec vPos, int nEdge, int nAlong)
+	{
+		mNext.clear();
+		const int nChunk = GetChunkIndex(vPos);
+		const SWalkChunk& Chunk = m_aWalkChunks[nChunk];
+		const int nTile = (vPos.y % s_nWalkChunkSize) * s_nWalkChunkSize + vPos.x % s_nWalkChunkSize;
+		for (int n = Chunk.m_aFirst[nTile]; n < Chunk.m_aFirst[nTile + 1]; ++n)
+		{
+			const SWalkSurface& Surface = Chunk.m_aSurfaces[n];
+			if (!Surface.HasLink(nEdge)) continue;
+			const IntVec vNext = vPos + s_aGuestDirections[nEdge];
+			const SWalkSurface* pNext = FindWalkSurface(vNext, Surface.m_aNextLevel[nEdge]);
+			if (!pNext) continue;
+			const std::pair<int, int> Pair = { nChunk * 256 + Surface.m_nRegion, GetRegionID(vNext, *pNext) };
+			auto it = mOpen.find(Pair);
+			if (it != mOpen.end())
+			{
+				++m_aPortals[it->second].m_nLength;
+				mNext[Pair] = it->second;
+				continue;
+			}
+			SPortal Portal;
+			Portal.m_vTile = vPos;
+			Portal.m_nEdge = (int8_t)nEdge;
+			Portal.m_nRegionA = Pair.first;
+			Portal.m_nRegionB = Pair.second;
+			mNext[Pair] = (int)m_aPortals.size();
+			m_aPortals.push_back(Portal);
+		}
+		std::swap(mOpen, mNext);
+	};
+	for (int x = s_nWalkChunkSize - 1; x + 1 < m_vSize.x; x += s_nWalkChunkSize)
+	{
+		mOpen.clear();
+		for (int y = 0; y < m_vSize.y; ++y) AddLinks({ x,y }, 1, y);
+	}
+	for (int y = s_nWalkChunkSize - 1; y + 1 < m_vSize.y; y += s_nWalkChunkSize)
+	{
+		mOpen.clear();
+		for (int x = 0; x < m_vSize.x; ++x) AddLinks({ x,y }, 2, x);
+	}
+
+	//the regions know their portals
+	for (int n = 0; n < (int)m_aPortals.size(); ++n)
+	{
+		for (int nID : { m_aPortals[n].m_nRegionA, m_aPortals[n].m_nRegionB })
+		{
+			SWalkChunk& Chunk = m_aWalkChunks[nID / 256];
+			if (nID % 256 < (int)Chunk.m_aRegions.size()) Chunk.m_aRegions[nID % 256].m_aPortals.push_back(n);
+		}
+	}
+}
+
+std::vector<std::pair<IntVec, int>> CTiledMap::GetWalkPlaces() const
+{
+	std::vector<std::pair<IntVec, int>> aPlaces;
+	for (int nChunk = 0; nChunk < (int)m_aWalkChunks.size(); ++nChunk)
+	{
+		const SWalkChunk& Chunk = m_aWalkChunks[nChunk];
+		const IntVec vOrigin = { (nChunk % m_vChunks.x) * s_nWalkChunkSize, (nChunk / m_vChunks.x) * s_nWalkChunkSize };
+		for (int nTile = 0; nTile + 1 < (int)Chunk.m_aFirst.size(); ++nTile)
+		{
+			for (int n = Chunk.m_aFirst[nTile]; n < Chunk.m_aFirst[nTile + 1]; ++n)
+			{
+				aPlaces.push_back({ vOrigin + IntVec(nTile % s_nWalkChunkSize, nTile / s_nWalkChunkSize), Chunk.m_aSurfaces[n].m_nLevel });
+			}
+		}
+	}
+	return aPlaces;
+}
+
+int CTiledMap::GetSurfaceIndex(IntVec vPos, int nLevel) const
+{
+	if (vPos.x < 0 || vPos.x >= m_vSize.x || vPos.y < 0 || vPos.y >= m_vSize.y || m_aWalkChunks.empty()) return -1;
+	const int nChunk = GetChunkIndex(vPos);
+	const SWalkChunk& Chunk = m_aWalkChunks[nChunk];
+	if (Chunk.m_aFirst.empty() || nChunk + 1 >= (int)m_aChunkSurfaceStart.size()) return -1;
+	const int nTile = (vPos.y % s_nWalkChunkSize) * s_nWalkChunkSize + vPos.x % s_nWalkChunkSize;
+	for (int n = Chunk.m_aFirst[nTile]; n < Chunk.m_aFirst[nTile + 1]; ++n)
+	{
+		if (Chunk.m_aSurfaces[n].m_nLevel == nLevel) return m_aChunkSurfaceStart[nChunk] + n;
+	}
+	return -1;
+}
+
+int CTiledMap::AddDestination(const std::vector<std::pair<IntVec, int>>& aPlaces)
+{
+	SDestination Destination;
+	Destination.m_aPlaces = aPlaces;
+	m_aDestinations.push_back(Destination);
+	m_bWalkMapChanged = true; //its field is made with the walk map
+	return (int)m_aDestinations.size() - 1;
+}
+
+void CTiledMap::UpdateField(SDestination& Destination)
+{
+	//Breadth first from the destination, backwards over the links: a surface gets one more than the surface its link goes to
+	const uint16_t nFar = 0xFFFF;
+	std::vector<uint16_t>& aDistance = Destination.m_aDistance;
+	aDistance.assign(m_aChunkSurfaceStart.empty() ? 0 : m_aChunkSurfaceStart.back(), nFar);
+	struct SItem { IntVec m_vTile; int m_nLevel; int m_nIndex; };
+	std::vector<SItem> aQueue;
+	for (const std::pair<IntVec, int>& Place : Destination.m_aPlaces)
+	{
+		const int nIndex = GetSurfaceIndex(Place.first, Place.second);
+		if (nIndex < 0 || aDistance[nIndex] == 0) continue;
+		aDistance[nIndex] = 0;
+		aQueue.push_back({ Place.first, Place.second, nIndex });
+	}
+	for (size_t q = 0; q < aQueue.size(); ++q)
+	{
+		const SItem Item = aQueue[q];
+		const uint16_t nNext = (uint16_t)(std::min)(aDistance[Item.m_nIndex] + 1, nFar - 1);
 		for (int i = 0; i < 4; ++i)
+		{
+			//the surfaces of the next tile whose link comes back over this edge to this surface
+			const IntVec vFrom = Item.m_vTile + s_aGuestDirections[i];
+			if (vFrom.x < 0 || vFrom.x >= m_vSize.x || vFrom.y < 0 || vFrom.y >= m_vSize.y) continue;
+			const int nChunk = GetChunkIndex(vFrom);
+			const SWalkChunk& Chunk = m_aWalkChunks[nChunk];
+			const int nTile = (vFrom.y % s_nWalkChunkSize) * s_nWalkChunkSize + vFrom.x % s_nWalkChunkSize;
+			const int nBack = (i + 2) % 4;
+			for (int n = Chunk.m_aFirst[nTile]; n < Chunk.m_aFirst[nTile + 1]; ++n)
+			{
+				const SWalkSurface& Surface = Chunk.m_aSurfaces[n];
+				if (!Surface.HasLink(nBack) || Surface.m_aNextLevel[nBack] != Item.m_nLevel) continue;
+				const int nIndex = m_aChunkSurfaceStart[nChunk] + n;
+				if (aDistance[nIndex] != nFar) continue;
+				aDistance[nIndex] = nNext;
+				aQueue.push_back({ vFrom, Surface.m_nLevel, nIndex });
+			}
+		}
+	}
+}
+
+void CTiledMap::PickDestination(size_t nGuest)
+{
+	m_Guests.m_aDestination[nGuest] = -1;
+	const Vec vPos = m_Guests.m_aPos[nGuest];
+	const int nIndex = GetSurfaceIndex({ (int)std::floor(vPos.x), (int)std::floor(vPos.y) }, m_Guests.m_aLevel[nGuest]);
+	if (nIndex < 0) return;
+	auto CanGo = [&](int nDestination)
+	{
+		const std::vector<uint16_t>& aDistance = m_aDestinations[nDestination].m_aDistance;
+		return nIndex < (int)aDistance.size() && aDistance[nIndex] != 0 && aDistance[nIndex] != 0xFFFF;
+	};
+	auto GoTo = [&](int nDestination)
+	{
+		m_Guests.m_aDestination[nGuest] = (int16_t)nDestination;
+		m_Guests.m_aSlack[nGuest] = (uint8_t)std::uniform_int_distribution<int>(0, 6)(m_Random);
+	};
+
+	//a few tries, the ones it can't get to or is at already are skipped
+	if (m_Guests.m_aVisits[nGuest] > 0 && !m_aDestinations.empty())
+	{
+		for (int nTry = 0; nTry < 4; ++nTry)
+		{
+			const int nDestination = std::uniform_int_distribution<int>(0, (int)m_aDestinations.size() - 1)(m_Random);
+			if (m_aDestinations[nDestination].m_bExit || !CanGo(nDestination)) continue;
+			--m_Guests.m_aVisits[nGuest];
+			GoTo(nDestination);
+			return;
+		}
+	}
+
+	//it has seen enough, or it found nothing to go to: it leaves
+	if (m_nExitDestination >= 0 && CanGo(m_nExitDestination)) GoTo(m_nExitDestination);
+}
+void CTiledMap::CycleWalkView()
+{
+	m_nWalkView = (m_nWalkView + 1) % (2 + (int)m_aDestinations.size());
+	UpdateRegionView();
+}
+
+void CTiledMap::UpdateRegionView()
+{
+	for (int y = 0; y < m_vSize.y; ++y)
+	{
+		for (int x = 0; x < m_vSize.x; ++x) m_Renderer.RemoveSprites({ x,y }, STileSpriteData::Ground, "regions");
+	}
+	const CTileAsset* pSelector = m_SelectorType.Get();
+	if (m_nWalkView == 0 || !pSelector) return;
+
+	//the shape of a surface, like a tile
+	auto GetShape = [&](IntVec vPos, const SWalkSurface& Surface)
+	{
+		STileData Shape = m_aTiles[vPos.y * m_vSize.x + vPos.x];
+		for (int i = 0; i < 4; ++i) Shape.m_aHeights[i] = Surface.m_nLevel + (Surface.m_nSlope >= 0 && (i == Surface.m_nSlope || i == (Surface.m_nSlope + 1) % 4) ? 1 : 0);
+		UpdateTileHeight(Shape);
+		return Shape;
+	};
+
+	//neighbouring chunks get different colors
+	static const Color s_aColors[8] = { { 255,80,80,255 },{ 80,200,255,255 },{ 255,220,60,255 },{ 160,90,255,255 },
+		{ 80,255,120,255 },{ 255,140,30,255 },{ 255,90,220,255 },{ 30,120,255,255 } };
+	//or the distance field: from yellow to blue by the distance
+	const std::vector<uint16_t>* pField = m_nWalkView >= 2 && m_nWalkView - 2 < (int)m_aDestinations.size() ? &m_aDestinations[m_nWalkView - 2].m_aDistance : nullptr;
+	int nMax = 1;
+	if (pField)
+	{
+		for (uint16_t nDistance : *pField)
+		{
+			if (nDistance != 0xFFFF) nMax = (std::max)(nMax, (int)nDistance);
+		}
+	}
+	for (const std::pair<IntVec, int>& Place : GetWalkPlaces())
+	{
+		const SWalkSurface* pSurface = FindWalkSurface(Place.first, Place.second);
+		Color SurfaceColor;
+		if (pField)
+		{
+			const int nIndex = GetSurfaceIndex(Place.first, Place.second);
+			const int nDistance = nIndex >= 0 && nIndex < (int)pField->size() ? (*pField)[nIndex] : 0xFFFF;
+			if (nDistance == 0xFFFF) continue;
+			const float t = (float)nDistance / nMax;
+			SurfaceColor = nDistance == 0 ? Color{ 255,255,255,255 } : Color{ (uint8_t)(255 - 215 * t), (uint8_t)(230 - 150 * t), (uint8_t)(60 + 195 * t), 255 };
+		}
+		else
+		{
+			const IntVec vChunk = { Place.first.x / s_nWalkChunkSize, Place.first.y / s_nWalkChunkSize };
+			SurfaceColor = s_aColors[(pSurface->m_nRegion * 3 + vChunk.x + vChunk.y * 2) % 8];
+		}
+		SSpriteData Sprite = GetGroundSprite(*pSelector, GetShape(Place.first, *pSurface));
+		if (Sprite.m_aSprites.empty()) continue;
+		Sprite.m_Color = SurfaceColor;
+		Sprite.m_nSortHeight = pSurface->m_nLevel * 16;
+		Sprite.m_sData = "regions";
+		m_Renderer.AddSprite(Place.first, STileSpriteData::Ground, Sprite);
+	}
+
+	//the portals: the edges of their tiles on side A, white
+	if (pField) return;
+	for (const SPortal& Portal : m_aPortals)
+	{
+		for (int k = 0; k < Portal.m_nLength; ++k)
+		{
+			const IntVec vPos = Portal.m_vTile + (Portal.m_nEdge == 1 ? IntVec(0, k) : IntVec(k, 0));
+			const int nChunk = GetChunkIndex(vPos);
+			const SWalkChunk& Chunk = m_aWalkChunks[nChunk];
+			const int nTile = (vPos.y % s_nWalkChunkSize) * s_nWalkChunkSize + vPos.x % s_nWalkChunkSize;
+			for (int n = Chunk.m_aFirst[nTile]; n < Chunk.m_aFirst[nTile + 1]; ++n)
+			{
+				const SWalkSurface& Surface = Chunk.m_aSurfaces[n];
+				if (nChunk * 256 + Surface.m_nRegion != Portal.m_nRegionA || !Surface.HasLink(Portal.m_nEdge)) continue;
+				const STileData Shape = GetShape(vPos, Surface);
+				std::vector<std::shared_ptr<CImageSprite>> aSprites;
+				for (int r = 0; r < 4; ++r)
+				{
+					const SEdgeView View = GetEdgeView(Shape, Portal.m_nEdge, r);
+					const std::string sShape = View.m_nSlope == 0 ? "_level" : View.m_nSlope > 0 ? "_leftup" : "_rightup";
+					std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
+					pSprite->SetTexture(CTexture::GetTexture("selector_edge" + std::to_string(View.m_nSide) + sShape));
+					pSprite->SetSize({ 64,64 });
+					aSprites.push_back(pSprite);
+				}
+				const int nLower = (std::min)(Shape.m_aHeights[Portal.m_nEdge], Shape.m_aHeights[(Portal.m_nEdge + 1) % 4]);
+				SSpriteData Sprite(aSprites, nLower * 16 + 16);
+				Sprite.m_nSortHeight = Surface.m_nLevel * 16;
+				Sprite.m_sData = "regions";
+				m_Renderer.AddSprite(vPos, STileSpriteData::Ground, Sprite);
+			}
+		}
+	}
+}
+
+const SWalkSurface* CTiledMap::FindWalkSurface(IntVec vPos, int nLevel) const
+{
+	if (vPos.x < 0 || vPos.x >= m_vSize.x || vPos.y < 0 || vPos.y >= m_vSize.y || m_aWalkChunks.empty()) return nullptr;
+	const SWalkChunk& Chunk = m_aWalkChunks[GetChunkIndex(vPos)];
+	if (Chunk.m_aFirst.empty()) return nullptr;
+	const int nTile = (vPos.y % s_nWalkChunkSize) * s_nWalkChunkSize + vPos.x % s_nWalkChunkSize;
+	for (int n = Chunk.m_aFirst[nTile]; n < Chunk.m_aFirst[nTile + 1]; ++n)
+	{
+		if (Chunk.m_aSurfaces[n].m_nLevel == nLevel) return &Chunk.m_aSurfaces[n];
+	}
+	return nullptr;
+}
+
+void CTiledMap::AddGuests(int nCount)
+{
+	if (m_bWalkMapChanged) UpdateWalkMap();
+
+	//the images are shared by all the guests
+	if (m_Renderer.m_aGuestLooks.empty())
+	{
+		const STextureRef Texture = CTexture::LoadTexture(g_sGuestImage, "", true);
+		for (int nLook = 0; nLook < g_nGuestLooks; ++nLook)
 		{
 			std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
 			pSprite->SetTexture(Texture);
 			pSprite->SetSourceRect(IntRect(nLook * g_vGuestSize.x, 0, g_vGuestSize.x, g_vGuestSize.y));
 			pSprite->SetSize(Vec((float)g_vGuestSize.x, (float)g_vGuestSize.y));
-			Guest.m_aSprites.push_back(pSprite);
+			m_Renderer.m_aGuestLooks.push_back(pSprite);
 		}
-		m_aGuests.push_back(Guest);
-	}
-}
-
-bool CTiledMap::CanStandOn(IntVec vPos) const
-{
-	if (vPos.x < 0 || vPos.x >= m_vSize.x || vPos.y < 0 || vPos.y >= m_vSize.y) return false;
-	const int nIndex = vPos.y * m_vSize.x + vPos.x;
-	return GetWaterShape(m_aTiles[nIndex]) == Water_Dry && m_aPoolTiles[nIndex].empty() && m_aObjects[nIndex].empty();
-}
-
-bool CTiledMap::CanWalk(IntVec vFrom, int nEdge) const
-{
-	const IntVec vTo = vFrom + s_aGuestDirections[nEdge];
-	if (!CanStandOn(vTo)) return false;
-
-	//the ground has to go on without a step: the neighbour's corners at the same places are nEdge+3 and nEdge+2
-	const int* aFrom = m_aTiles[vFrom.y * m_vSize.x + vFrom.x].m_aHeights;
-	const int* aTo = m_aTiles[vTo.y * m_vSize.x + vTo.x].m_aHeights;
-	const int nFirst = aFrom[nEdge], nSecond = aFrom[(nEdge + 1) % 4];
-	if (aTo[(nEdge + 3) % 4] != nFirst || aTo[(nEdge + 2) % 4] != nSecond) return false;
-
-	//a railing on the ground, on either side of the edge
-	auto IsBlocked = [&](IntVec vTile, int nTileEdge, int nA, int nB)
-	{
-		for (const SPlacedEdge& Edge : m_aEdges[vTile.y * m_vSize.x + vTile.x])
-		{
-			if (Edge.m_nEdge == nTileEdge && Edge.GetFirstHeight() == nA && Edge.GetSecondHeight() == nB) return true;
-		}
-		return false;
-	};
-	return !IsBlocked(vFrom, nEdge, nFirst, nSecond) && !IsBlocked(vTo, (nEdge + 2) % 4, nSecond, nFirst);
-}
-
-double CTiledMap::GetGroundHeightAt(Vec vPos) const
-{
-	const int x = (std::min)((std::max)((int)std::floor(vPos.x), 0), m_vSize.x - 1);
-	const int y = (std::min)((std::max)((int)std::floor(vPos.y), 0), m_vSize.y - 1);
-	const double u = vPos.x - x, v = vPos.y - y;
-	const int* h = m_aTiles[y * m_vSize.x + x].m_aHeights;
-
-	//corner 0 is at u=0 v=0, 1 at u=1 v=0, 2 at u=1 v=1, 3 at u=0 v=1. The fold is the same as in GetMiddleHeightOf
-	if (h[1] == h[3] && (h[0] != h[2] || h[1] <= h[0]))
-	{
-		if (u + v <= 1) return h[0] + (h[1] - h[0]) * u + (h[3] - h[0]) * v;
-		return h[2] + (h[3] - h[2]) * (1 - u) + (h[1] - h[2]) * (1 - v);
-	}
-	if (u >= v) return h[0] + (h[1] - h[0]) * u + (h[2] - h[1]) * v;
-	return h[0] + (h[3] - h[0]) * v + (h[2] - h[3]) * u;
-}
-
-void CTiledMap::PickGuestTarget(SGuest& Guest)
-{
-	const IntVec vTile = { (int)std::floor(Guest.m_vPos.x), (int)std::floor(Guest.m_vPos.y) };
-	std::uniform_real_distribution<double> Chance(0, 1);
-
-	//sometimes it stops for a while
-	if (Chance(m_Random) < 0.2)
-	{
-		Guest.m_fWait = std::uniform_real_distribution<double>(1, 4)(m_Random);
-		return;
 	}
 
-	std::vector<int> aEdges;
-	for (int i = 0; i < 4; ++i)
-	{
-		if (CanWalk(vTile, i)) aEdges.push_back(i);
-	}
-	if (aEdges.empty())
-	{
-		Guest.m_fWait = 1;
-		return;
-	}
-
-	//it likes to go on straight
-	int nEdge = aEdges[std::uniform_int_distribution<size_t>(0, aEdges.size() - 1)(m_Random)];
-	if (std::find(aEdges.begin(), aEdges.end(), Guest.m_nDirection) != aEdges.end() && Chance(m_Random) < 0.6)
-	{
-		nEdge = Guest.m_nDirection;
-	}
-	Guest.m_nDirection = nEdge;
-
-	//Somewhere in the middle part of the next tile. From the middle part of this one the way goes over the shared edge only, not through a third tile
+	if (m_nExitDestination < 0) return;
+	const std::vector<std::pair<IntVec, int>> aPlaces = m_aDestinations[m_nExitDestination].m_aPlaces;
+	if (aPlaces.empty()) return;
 	std::uniform_real_distribution<float> Offset(0.2f, 0.8f);
-	const IntVec vNext = vTile + s_aGuestDirections[nEdge];
-	Guest.m_vTarget = Vec(vNext.x + Offset(m_Random), vNext.y + Offset(m_Random));
+	for (int n = 0; n < nCount; ++n)
+	{
+		const std::pair<IntVec, int>& Place = aPlaces[std::uniform_int_distribution<size_t>(0, aPlaces.size() - 1)(m_Random)];
+		const Vec vPos(Place.first.x + Offset(m_Random), Place.first.y + Offset(m_Random));
+		m_Guests.Add(vPos, Place.second, (uint8_t)std::uniform_int_distribution<int>(0, g_nGuestLooks - 1)(m_Random));
+		m_Guests.m_aVisits.back() = (uint8_t)std::uniform_int_distribution<int>(2, 5)(m_Random);
+		m_Guests.m_aLane.back() = std::uniform_real_distribution<float>(-0.25f, 0.25f)(m_Random);
+		PickDestination(m_Guests.GetCount() - 1);
+	}
+}
+
+bool CTiledMap::PickGuestTarget(size_t nGuest)
+{
+	const Vec vPos = m_Guests.m_aPos[nGuest];
+	const IntVec vTile = { (int)std::floor(vPos.x), (int)std::floor(vPos.y) };
+	const int nLevel = m_Guests.m_aLevel[nGuest];
+	const SWalkSurface* pSurface = FindWalkSurface(vTile, nLevel);
+	std::uniform_real_distribution<float> Chance(0, 1);
+	auto Random = [this](int nCount) { return std::uniform_int_distribution<int>(0, nCount - 1)(m_Random); };
+	if (!pSurface)
+	{
+		m_Guests.m_aWait[nGuest] = 1;
+		return true;
+	}
+
+	//how far it is from its destination
+	const uint16_t nFar = 0xFFFF;
+	const int nDestination = m_Guests.m_aDestination[nGuest];
+	const std::vector<uint16_t>* pField = nDestination >= 0 && nDestination < (int)m_aDestinations.size() ? &m_aDestinations[nDestination].m_aDistance : nullptr;
+	auto GetDistance = [&](IntVec vPos, int nLevel)
+	{
+		const int nIndex = GetSurfaceIndex(vPos, nLevel);
+		return pField && nIndex >= 0 && nIndex < (int)pField->size() ? (*pField)[nIndex] : nFar;
+	};
+	const uint16_t nHere = GetDistance(vTile, nLevel);
+	if (pField && nHere == 0)
+	{
+		if (m_aDestinations[nDestination].m_bExit) return false; //it leaves
+		//it is there: it stays for a while, then goes somewhere else
+		m_Guests.m_aWait[nGuest] = std::uniform_real_distribution<float>(2, 6)(m_Random);
+		PickDestination(nGuest);
+		return true;
+	}
+
+	const int nLast = m_Guests.m_aDirection[nGuest];
+	const int nBack = nLast == -1 ? -1 : (nLast + 2) % 4;
+	int nEdge = -1;
+	if (nHere != nFar)
+	{
+		//On the way: a step that gets closer. On a wide road or a plaza there are usually two of these, it likes to go on straight,
+		//so the guests stay in their lanes and spread over the road. Sometimes it goes out of the shortest way a bit, while its slack lasts
+		if (Chance(m_Random) < 0.03f)
+		{
+			m_Guests.m_aWait[nGuest] = std::uniform_real_distribution<float>(1, 3)(m_Random);
+			return true;
+		}
+		int aCloser[4], aOther[4];
+		int nCloser = 0, nOther = 0;
+		int aCrowd[4] = {};
+		for (int i = 0; i < 4; ++i)
+		{
+			if (!pSurface->HasLink(i)) continue;
+			const IntVec vNext = vTile + s_aGuestDirections[i];
+			const uint16_t nNext = GetDistance(vNext, pSurface->m_aNextLevel[i]);
+			const int nIndex = GetSurfaceIndex(vNext, pSurface->m_aNextLevel[i]);
+			aCrowd[i] = nIndex >= 0 && nIndex < (int)m_aSurfaceCrowd.size() ? m_aSurfaceCrowd[nIndex] : 0;
+			if (nNext < nHere) aCloser[nCloser++] = i;
+			else if (nNext != nFar && i != nBack) aOther[nOther++] = i;
+		}
+
+		//The crowd cost: a step is chosen by a weight that gets smaller fast with the guests on that tile,
+		//going on straight weighs more, so the guests keep their lanes unless their lane is crowded
+		auto PickByCrowd = [&](const int* aEdges, int nEdges)
+		{
+			float aWeights[4];
+			float fSum = 0;
+			for (int k = 0; k < nEdges; ++k)
+			{
+				const float fFree = 1.f / (1 + aCrowd[aEdges[k]]);
+				aWeights[k] = fFree * fFree * (aEdges[k] == nLast ? 3.f : aEdges[k] == nBack ? 0.2f : 1.f);
+				fSum += aWeights[k];
+			}
+			float fPick = std::uniform_real_distribution<float>(0, fSum)(m_Random);
+			for (int k = 0; k < nEdges; ++k)
+			{
+				fPick -= aWeights[k];
+				if (fPick <= 0) return aEdges[k];
+			}
+			return aEdges[nEdges - 1];
+		};
+		int nLeastCrowd = INT_MAX, nLeastOther = INT_MAX;
+		for (int k = 0; k < nCloser; ++k) nLeastCrowd = (std::min)(nLeastCrowd, aCrowd[aCloser[k]]);
+		for (int k = 0; k < nOther; ++k) nLeastOther = (std::min)(nLeastOther, aCrowd[aOther[k]]);
+		//a step out of the way: sometimes, or more often when the way on is crowded and the side is not
+		const bool bAvoid = nOther > 0 && nCloser > 0 && nLeastCrowd >= 3 && nLeastOther + 2 <= nLeastCrowd;
+		if (nOther > 0 && m_Guests.m_aSlack[nGuest] >= 2 && Chance(m_Random) < (bAvoid ? 0.5f : 0.15f))
+		{
+			nEdge = PickByCrowd(aOther, nOther);
+			m_Guests.m_aSlack[nGuest] -= 2; //one step away and one back
+		}
+		else if (nCloser > 0)
+		{
+			nEdge = PickByCrowd(aCloser, nCloser);
+		}
+	}
+	else
+	{
+		//no destination, or no way there: it walks around, and sometimes chooses an other place
+		if (Chance(m_Random) < 0.1f) PickDestination(nGuest);
+		if (Chance(m_Random) < 0.15f)
+		{
+			m_Guests.m_aWait[nGuest] = std::uniform_real_distribution<float>(1, 4)(m_Random);
+			return true;
+		}
+		int aEdges[4];
+		int nEdges = 0;
+		for (int i = 0; i < 4; ++i)
+		{
+			if (pSurface->HasLink(i)) aEdges[nEdges++] = i;
+		}
+		if (nEdges > 0)
+		{
+			//it likes to go on straight, and rarely turns back
+			nEdge = aEdges[Random(nEdges)];
+			if (nLast != -1 && pSurface->HasLink(nLast) && Chance(m_Random) < 0.6f) nEdge = nLast;
+			else if (nEdge == nBack && nEdges > 1) nEdge = aEdges[Random(nEdges)];
+		}
+	}
+	if (nEdge == -1)
+	{
+		m_Guests.m_aWait[nGuest] = 1;
+		return true;
+	}
+	m_Guests.m_aDirection[nGuest] = (int8_t)nEdge;
+
+	//A point of the next tile in its lane: somewhere along the way, and to the side by its lane, so the guests don't walk in one line.
+	//From a point inside this tile the way goes over the shared edge only, not through a third tile
+	const IntVec vDirection = s_aGuestDirections[nEdge];
+	const float fAlong = std::uniform_real_distribution<float>(0.25f, 0.75f)(m_Random);
+	const float fSide = (std::min)((std::max)(0.5f + m_Guests.m_aLane[nGuest] + std::uniform_real_distribution<float>(-0.1f, 0.1f)(m_Random), 0.15f), 0.85f);
+	Vec vInTile; //right of the direction (x,y) is (-y,x)
+	switch (nEdge)
+	{
+	case 0: vInTile = Vec(fSide, fAlong); break;
+	case 1: vInTile = Vec(fAlong, fSide); break;
+	case 2: vInTile = Vec(1 - fSide, fAlong); break;
+	default: vInTile = Vec(fAlong, 1 - fSide); break;
+	}
+	const IntVec vNext = vTile + vDirection;
+	m_Guests.m_aTarget[nGuest] = Vec(vNext.x + vInTile.x, vNext.y + vInTile.y);
+	m_Guests.m_aTargetLevel[nGuest] = pSurface->m_aNextLevel[nEdge];
+	return true;
+}
+
+void CTiledMap::CountCrowd()
+{
+	//where they are, and where they go: the ones coming there will be there soon
+	m_aSurfaceCrowd.assign(m_aChunkSurfaceStart.empty() ? 0 : m_aChunkSurfaceStart.back(), 0);
+	for (size_t i = 0; i < m_Guests.GetCount(); ++i)
+	{
+		const Vec vPos = m_Guests.m_aPos[i], vTarget = m_Guests.m_aTarget[i];
+		const IntVec vTile = { (int)std::floor(vPos.x), (int)std::floor(vPos.y) };
+		const IntVec vTargetTile = { (int)std::floor(vTarget.x), (int)std::floor(vTarget.y) };
+		const int nIndex = GetSurfaceIndex(vTile, m_Guests.m_aLevel[i]);
+		if (nIndex >= 0 && m_aSurfaceCrowd[nIndex] < 0xFFFF) ++m_aSurfaceCrowd[nIndex];
+		if (vTargetTile == vTile) continue;
+		const int nTarget = GetSurfaceIndex(vTargetTile, m_Guests.m_aTargetLevel[i]);
+		if (nTarget >= 0 && m_aSurfaceCrowd[nTarget] < 0xFFFF) ++m_aSurfaceCrowd[nTarget];
+	}
+
+	//the guests by tiles: counted on each tile, the starts are the sums of the counts before, then they are put to their places
+	const int nTiles = m_vSize.x * m_vSize.y;
+	const int nCount = (int)m_Guests.GetCount();
+	m_aBucketStart.assign(nTiles + 1, 0);
+	m_aBucketGuests.resize(nCount);
+	std::vector<int> aTiles(nCount);
+	for (int i = 0; i < nCount; ++i)
+	{
+		const Vec vPos = m_Guests.m_aPos[i];
+		const int x = (std::min)((std::max)((int)std::floor(vPos.x), 0), m_vSize.x - 1);
+		const int y = (std::min)((std::max)((int)std::floor(vPos.y), 0), m_vSize.y - 1);
+		aTiles[i] = y * m_vSize.x + x;
+		++m_aBucketStart[aTiles[i] + 1];
+	}
+	for (int n = 0; n < nTiles; ++n) m_aBucketStart[n + 1] += m_aBucketStart[n];
+	std::vector<int> aNext(m_aBucketStart.begin(), m_aBucketStart.end() - 1);
+	for (int i = 0; i < nCount; ++i) m_aBucketGuests[aNext[aTiles[i]]++] = i;
+}
+
+void CTiledMap::SeparateGuests()
+{
+	//Each guest looks at the ones on its tile and the 8 around it, on the same level, and steps away from the ones that are too close.
+	//A push never takes it to an other tile, so it stays on its road
+	const float fRadius = 0.25f; //in tiles
+	const float fPush = 0.8f * (float)Time::frame; //tiles per second, when they are at the same place
+	const int nMaxLooks = 24; //in a big crowd it doesn't look at everyone
+	const int nCount = (int)m_Guests.GetCount();
+	if ((int)m_aBucketGuests.size() != nCount) return;
+	for (int i = 0; i < nCount; ++i)
+	{
+		Vec& vPos = m_Guests.m_aPos[i];
+		const IntVec vTile = { (int)std::floor(vPos.x), (int)std::floor(vPos.y) };
+		const int nLevel = m_Guests.m_aLevel[i];
+		float fPushX = 0, fPushY = 0;
+		int nLooks = 0;
+		for (int dy = -1; dy <= 1 && nLooks < nMaxLooks; ++dy)
+		{
+			for (int dx = -1; dx <= 1 && nLooks < nMaxLooks; ++dx)
+			{
+				const IntVec vOther = vTile + IntVec(dx, dy);
+				if (vOther.x < 0 || vOther.x >= m_vSize.x || vOther.y < 0 || vOther.y >= m_vSize.y) continue;
+				const int nTile = vOther.y * m_vSize.x + vOther.x;
+				for (int b = m_aBucketStart[nTile]; b < m_aBucketStart[nTile + 1] && nLooks < nMaxLooks; ++b)
+				{
+					const int j = m_aBucketGuests[b];
+					if (j == i || m_Guests.m_aLevel[j] != nLevel) continue;
+					++nLooks;
+					float ox = vPos.x - m_Guests.m_aPos[j].x, oy = vPos.y - m_Guests.m_aPos[j].y;
+					float fDistance = std::sqrt(ox * ox + oy * oy);
+					if (fDistance >= fRadius) continue;
+					if (fDistance < 0.001f)
+					{
+						//at the same place: they go to opposite sides, by their index
+						const float fAngle = (float)((i < j ? i : j) % 8) * 0.785f;
+						ox = std::cos(fAngle) * (i < j ? 1.f : -1.f);
+						oy = std::sin(fAngle) * (i < j ? 1.f : -1.f);
+						fDistance = 1;
+					}
+					const float fStrength = (fRadius - (std::min)(fDistance, fRadius)) / fRadius;
+					fPushX += ox / fDistance * fStrength;
+					fPushY += oy / fDistance * fStrength;
+				}
+			}
+		}
+		if (fPushX == 0 && fPushY == 0) continue;
+		const float fLength = std::sqrt(fPushX * fPushX + fPushY * fPushY);
+		const float fScale = fPush * (std::min)(fLength, 1.f) / fLength;
+		//a push that would take it over an edge is dropped on that axis, its own walking still can
+		const float x = vPos.x + fPushX * fScale, y = vPos.y + fPushY * fScale;
+		if ((int)std::floor(x) == vTile.x) vPos.x = x;
+		if ((int)std::floor(y) == vTile.y) vPos.y = y;
+	}
 }
 
 void CTiledMap::UpdateGuests()
 {
-	//all of them are taken off first, then put where they are now
-	for (SGuest& Guest : m_aGuests)
-	{
-		if (Guest.m_vShownTile != IntVec(-1, -1)) m_Renderer.RemoveSprites(Guest.m_vShownTile, STileSpriteData::Guest, "guest");
-	}
+	if (m_bWalkMapChanged) UpdateWalkMap();
 
-	const float fStep = (float)(g_fGuestSpeed * Time::frame);
-	for (SGuest& Guest : m_aGuests)
+	//new guests come at the exits
+	m_fGuestArrival += m_fGuestArrivalRate * (float)Time::frame;
+	if (m_fGuestArrival >= 1)
 	{
-		if (Guest.m_fWait > 0)
+		const int nNew = (int)m_fGuestArrival;
+		m_fGuestArrival -= nNew;
+		AddGuests(nNew);
+	}
+	CountCrowd();
+
+	std::vector<size_t> aLeaving;
+	const float fFrame = (float)Time::frame;
+	const float fStep = g_fGuestSpeed * fFrame;
+	const size_t nCount = m_Guests.GetCount();
+	for (size_t i = 0; i < nCount; ++i)
+	{
+		if (m_Guests.m_aWait[i] > 0)
 		{
-			Guest.m_fWait -= Time::frame;
+			m_Guests.m_aWait[i] -= fFrame;
+			continue;
+		}
+
+		Vec& vPos = m_Guests.m_aPos[i];
+		const Vec vTarget = m_Guests.m_aTarget[i];
+		const float dx = vTarget.x - vPos.x, dy = vTarget.y - vPos.y;
+		const float fDistance = std::sqrt(dx * dx + dy * dy);
+		const IntVec vOldTile = { (int)std::floor(vPos.x), (int)std::floor(vPos.y) };
+		if (fDistance <= fStep)
+		{
+			vPos = vTarget;
+			m_Guests.m_aLevel[i] = m_Guests.m_aTargetLevel[i];
+			if (!PickGuestTarget(i)) aLeaving.push_back(i);
 		}
 		else
 		{
-			const float dx = Guest.m_vTarget.x - Guest.m_vPos.x;
-			const float dy = Guest.m_vTarget.y - Guest.m_vPos.y;
-			const float fDistance = std::sqrt(dx * dx + dy * dy);
-			if (fDistance <= fStep)
-			{
-				Guest.m_vPos = Guest.m_vTarget;
-				PickGuestTarget(Guest);
-			}
-			else
-			{
-				Guest.m_vPos = Vec(Guest.m_vPos.x + dx / fDistance * fStep, Guest.m_vPos.y + dy / fDistance * fStep);
-			}
+			vPos = Vec(vPos.x + dx / fDistance * fStep, vPos.y + dy / fDistance * fStep);
+			//over the edge it is on the surface of the target
+			if (IntVec((int)std::floor(vPos.x), (int)std::floor(vPos.y)) != vOldTile) m_Guests.m_aLevel[i] = m_Guests.m_aTargetLevel[i];
 		}
+	}
 
-		const IntVec vTile = { (std::min)((std::max)((int)std::floor(Guest.m_vPos.x), 0), m_vSize.x - 1),
-			(std::min)((std::max)((int)std::floor(Guest.m_vPos.y), 0), m_vSize.y - 1) };
-		const int nHeight = (int)std::lround(GetGroundHeightAt(Guest.m_vPos) * 16);
+	//from the back, so the ones moved to their places are not on the list any more
+	for (auto it = aLeaving.rbegin(); it != aLeaving.rend(); ++it) m_Guests.Remove(*it);
+	if (!aLeaving.empty()) CountCrowd(); //the buckets have the old indices
 
-		//its place in the tile in every view rotation: a and b are the tile coordinates as seen in the view, from the middle of the tile
-		const float cx = Guest.m_vPos.x - vTile.x - 0.5f;
-		const float cy = Guest.m_vPos.y - vTile.y - 0.5f;
-		const float aViews[4][2] = { { cx,cy },{ -cy,cx },{ -cx,-cy },{ cy,-cx } };
-		for (int k = 0; k < 4; ++k)
-		{
-			const float fX = 32 + (aViews[k][0] - aViews[k][1]) * 32;
-			const float fY = 16 + (aViews[k][0] + aViews[k][1]) * 16;
-			Guest.m_aSprites[k]->SetPos(Vec(std::round(fX) - g_vGuestSize.x / 2, std::round(fY) - g_vGuestSize.y + 1));
-		}
-		SSpriteData Sprite(Guest.m_aSprites, nHeight, 0);
-		Sprite.m_nSortHeight = nHeight;
-		Sprite.m_sData = "guest";
-		m_Renderer.AddSprite(vTile, STileSpriteData::Guest, Sprite);
-		Guest.m_vShownTile = vTile;
+	SeparateGuests();
+	ShowGuests();
+}
+
+void CTiledMap::ShowGuests()
+{
+	//sorted by tiles: count them on each tile, the starts are the sums of the counts before, then they are put to their places
+	const int nTiles = m_vSize.x * m_vSize.y;
+	const size_t nCount = m_Guests.GetCount();
+	std::vector<int>& aStart = m_Renderer.m_aGuestTileStart;
+	aStart.assign(nTiles + 1, 0);
+	std::vector<int> aTiles(nCount);
+	for (size_t i = 0; i < nCount; ++i)
+	{
+		const Vec vPos = m_Guests.m_aPos[i];
+		const int x = (std::min)((std::max)((int)std::floor(vPos.x), 0), m_vSize.x - 1);
+		const int y = (std::min)((std::max)((int)std::floor(vPos.y), 0), m_vSize.y - 1);
+		aTiles[i] = y * m_vSize.x + x;
+		++aStart[aTiles[i] + 1];
+	}
+	for (int n = 0; n < nTiles; ++n) aStart[n + 1] += aStart[n];
+
+	std::vector<SGuestSprite>& aSprites = m_Renderer.m_aGuestSprites;
+	aSprites.resize(nCount);
+	std::vector<int> aNext(aStart.begin(), aStart.end() - 1);
+	for (size_t i = 0; i < nCount; ++i)
+	{
+		const int nTile = aTiles[i];
+		const Vec vPos = m_Guests.m_aPos[i];
+		const float u = vPos.x - (nTile % m_vSize.x), v = vPos.y - (nTile / m_vSize.x);
+		const SWalkSurface* pSurface = FindWalkSurface({ nTile % m_vSize.x, nTile / m_vSize.x }, m_Guests.m_aLevel[i]);
+
+		SGuestSprite& Sprite = aSprites[aNext[nTile]++];
+		Sprite.m_fX = u;
+		Sprite.m_fY = v;
+		Sprite.m_nHeight = (int)std::lround((pSurface ? pSurface->GetHeight(u, v) : m_Guests.m_aLevel[i]) * 16);
+		Sprite.m_nLook = m_Guests.m_aLook[i];
 	}
 }
