@@ -40,6 +40,7 @@ public:
 	//Moves the water while it is being filled or drained. fCapacity: the amount of water when it is full
 	void Update(double fSeconds, double fCapacity);
 	void FillAtOnce(double fCapacity);
+	void Restore(EPoolState eState, double fWater, double fDirt); //after loading
 
 	int m_nHeight = 0; //level of the ground around it, set by the first tile
 	//what the tiles show now, the map updates them when these change

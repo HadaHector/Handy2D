@@ -11,6 +11,14 @@ CPool::CPool(int nID, uint8_t nPoolType)
 {
 }
 
+void CPool::Restore(EPoolState eState, double fWater, double fDirt)
+{
+	m_eState = eState;
+	m_pWater->m_fAmount = fWater;
+	m_pWater->m_fDirt = fDirt;
+	m_nShownSurface = -1; //the tiles are updated in the next frame
+}
+
 void CPool::RemoveTile(IntVec vPos)
 {
 	m_aTiles.erase(std::remove(m_aTiles.begin(), m_aTiles.end(), vPos), m_aTiles.end());

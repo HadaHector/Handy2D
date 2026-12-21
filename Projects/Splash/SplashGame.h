@@ -28,6 +28,8 @@ public:
 	void UpdateGui();
 	void OpenPoolWindow(int nPoolID); //or brings it to the front if it is open
 	void DeletePoolWindow(int nPoolID); //the pool doesn't exist anymore
+	void SaveMap(); //F5
+	void LoadMap(); //F9
 	virtual void Update() override;
 	virtual void OnResize() override;
 	static CSplashGame* GetInstance() { return m_pInstance; }

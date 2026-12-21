@@ -2,6 +2,7 @@
 #include "Handy2D.h"
 #include <array>
 #include <algorithm>
+#include <random>
 #include "IO/EnumStrings.h"
 #include "Data/DataLink.h"
 #include "Map/Pool.h"
@@ -62,6 +63,7 @@ struct STileSpriteData
 		Support2,
 		Support3,
 		SupportMiddle,
+		Guest, //the people, in the tile where their feet are
 		LAST
 	};
 	std::array<std::vector<SSpriteData>, (int)ETileSpriteSlot::LAST> m_aSprites;
@@ -232,6 +234,17 @@ struct SPlacedEdge
 	int GetSecondHeight() const { return m_nHeight + (m_nSlope < 0 ? 1 : 0); } //at the next corner
 };
 
+//A person who walks around. For now they wander on the terrain without a goal.
+struct SGuest
+{
+	Vec m_vPos; //on the map, in tiles: tile x,y is from x to x+1
+	Vec m_vTarget; //where it walks now, on its tile or the next one
+	int m_nDirection = -1; //the edge it went over last, it likes to go on that way
+	double m_fWait = 0; //seconds it still stands there
+	IntVec m_vShownTile = { -1,-1 }; //the tile that has its sprite
+	std::vector<std::shared_ptr<CImageSprite>> m_aSprites; //one for every view rotation, they only differ in their place in the tile
+};
+
 //the terrain under a point of the screen
 struct STerrainHit
 {
@@ -284,6 +297,14 @@ public:
 	STerrainHit GetTerrainHit(IntVec vScreenPos, bool bWater = false) const;
 
 	void InitTestMap();
+
+	//Saving and loading, in MapSave.cpp. The file is json, the path is UTF-8, its folders are made when needed.
+	//false: it couldn't be done, sError says why. A failed load leaves the map as it was.
+	//A load can succeed with sError set: the things that didn't fit were left out.
+	bool SaveToFile(const std::string& sPath, std::string& sError) const;
+	bool LoadFromFile(const std::string& sPath, std::string& sError);
+
+	void AddGuests(int nCount); //at random places where they can stand
 	//Moves the land up (nDirection 1) or down (-1) by one level. Going up only the lowest corners of these tiles move, going down
 	//only the highest ones, so uneven land becomes flat first. nCorner: only this corner of them, -1: all.
 	//Corners next to each other on a tile can only be one level apart, so the others are pulled along when needed.
@@ -446,6 +467,12 @@ private:
 	//how much water there is if its surface is this far below the rim, in all the pools that share it
 	double GetWaterVolume(const CPool& Pool, int nSurface) const;
 	void UpdatePoolWater(); //filling and draining, and shows the changes on the tiles
+	//the guests
+	bool CanStandOn(IntVec vPos) const; //dry ground, without a pool or an object on it
+	bool CanWalk(IntVec vFrom, int nEdge) const; //to the next tile over this edge, without a step or a railing there
+	double GetGroundHeightAt(Vec vPos) const; //in levels, the ground is folded like the images
+	void PickGuestTarget(SGuest& Guest);
+	void UpdateGuests();
 	void DrawPool(IntVec vTile, bool bStart); //the pool tool: starting on a pool extends that one, anywhere else starts a new one
 
 	IntVec m_vSize;
@@ -485,4 +512,6 @@ private:
 	const CEdgeAsset* m_pEdgeToBuild = nullptr;
 	STileData m_EdgeSurface; //what is under the mouse while railings are built
 	EInteractionMode m_eMode = EInteraction_Select;
+	std::vector<SGuest> m_aGuests;
+	std::mt19937 m_Random{ std::random_device{}() };
 };

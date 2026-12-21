@@ -9,6 +9,10 @@
 #include "Assets/Asset.h"
 #include "Gui/PoolWindow.h"
 #include "Gui/Toolbar.h"
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
 
 const double PI = 3.141592653589793238463;
 
@@ -126,6 +130,60 @@ void CSplashGame::DeletePoolWindow(int nPoolID)
 	m_mPoolWindows.erase(it);
 }
 
+namespace
+{
+	//The saves are in the user's own folder: %APPDATA%\SplashTycoon\saves. One save for now. The path is UTF-8
+	std::string GetSavePath()
+	{
+		wchar_t* sAppData = nullptr;
+		size_t nSize = 0;
+		if (_wdupenv_s(&sAppData, &nSize, L"APPDATA") != 0 || !sAppData)
+		{
+			free(sAppData);
+			return "saves/park.json"; //next to the game, if there is no such folder
+		}
+		const std::wstring sPath = std::wstring(sAppData) + L"\\SplashTycoon\\saves\\park.json";
+		free(sAppData);
+		const int nLength = WideCharToMultiByte(CP_UTF8, 0, sPath.c_str(), -1, nullptr, 0, nullptr, nullptr);
+		std::string sResult(nLength, '\0');
+		WideCharToMultiByte(CP_UTF8, 0, sPath.c_str(), -1, &sResult[0], nLength, nullptr, nullptr);
+		sResult.resize(nLength - 1);
+		return sResult;
+	}
+}
+
+void CSplashGame::SaveMap()
+{
+	std::string sError;
+	const std::string sPath = GetSavePath();
+	if (!m_pTiledMap->SaveToFile(sPath, sError))
+	{
+		SDL_Log("Saving failed: %s", sError.c_str());
+		return;
+	}
+	SDL_Log("Saved to %s", sPath.c_str());
+}
+
+void CSplashGame::LoadMap()
+{
+	std::string sError;
+	const std::string sPath = GetSavePath();
+	if (!m_pTiledMap->LoadFromFile(sPath, sError))
+	{
+		SDL_Log("Loading failed: %s", sError.c_str());
+		return;
+	}
+	if (!sError.empty()) SDL_Log("%s", sError.c_str());
+	SDL_Log("Loaded %s", sPath.c_str());
+
+	//the windows of the old pools, the IDs can be the same in the new map
+	for (auto& Window : m_mPoolWindows)
+	{
+		Window.second->Remove();
+	}
+	m_mPoolWindows.clear();
+}
+
 void CSplashGame::Resize()
 {
 	IntVec vWinSize = SDLManager::GetSize();
@@ -143,6 +201,9 @@ void CSplashGame::Update()
 	{
 		Resize();
 	}
+
+	if (Input::GetKey(KEY_F5).pressed) SaveMap();
+	if (Input::GetKey(KEY_F9).pressed) LoadMap();
 
 	m_pTiledMap->Update();
 

@@ -17,10 +17,10 @@ namespace
 {
 	std::vector<STileSpriteData::ETileSpriteSlot> g_aSlotRenderOrder[4] =
 	{
-		{ STileSpriteData::Cliff3, STileSpriteData::Cliff0, STileSpriteData::Cliff2, STileSpriteData::Cliff1, STileSpriteData::Ground, STileSpriteData::Side3, STileSpriteData::Side0, STileSpriteData::Support0, STileSpriteData::SmallObject0, STileSpriteData::SmallObject3, STileSpriteData::Support3, STileSpriteData::Support1, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::SmallObject1, STileSpriteData::SmallObject2, STileSpriteData::Support2, STileSpriteData::Side2, STileSpriteData::Side1 },
-		{ STileSpriteData::Cliff2, STileSpriteData::Cliff3, STileSpriteData::Cliff1, STileSpriteData::Cliff0, STileSpriteData::Ground, STileSpriteData::Side2, STileSpriteData::Side3, STileSpriteData::Support3, STileSpriteData::SmallObject3, STileSpriteData::SmallObject2, STileSpriteData::Support2, STileSpriteData::Support0, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::SmallObject0, STileSpriteData::SmallObject1, STileSpriteData::Support1, STileSpriteData::Side1, STileSpriteData::Side0 },
-		{ STileSpriteData::Cliff1, STileSpriteData::Cliff2, STileSpriteData::Cliff0, STileSpriteData::Cliff3, STileSpriteData::Ground, STileSpriteData::Side1, STileSpriteData::Side2, STileSpriteData::Support2, STileSpriteData::SmallObject2, STileSpriteData::SmallObject1, STileSpriteData::Support1, STileSpriteData::Support3, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::SmallObject3, STileSpriteData::SmallObject0, STileSpriteData::Support0, STileSpriteData::Side0, STileSpriteData::Side3 },
-		{ STileSpriteData::Cliff0, STileSpriteData::Cliff1, STileSpriteData::Cliff3, STileSpriteData::Cliff2, STileSpriteData::Ground, STileSpriteData::Side0, STileSpriteData::Side1, STileSpriteData::Support1, STileSpriteData::SmallObject1, STileSpriteData::SmallObject0, STileSpriteData::Support0, STileSpriteData::Support2, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::SmallObject2, STileSpriteData::SmallObject3, STileSpriteData::Support3, STileSpriteData::Side3, STileSpriteData::Side2 }
+		{ STileSpriteData::Cliff3, STileSpriteData::Cliff0, STileSpriteData::Cliff2, STileSpriteData::Cliff1, STileSpriteData::Ground, STileSpriteData::Side3, STileSpriteData::Side0, STileSpriteData::Support0, STileSpriteData::SmallObject0, STileSpriteData::SmallObject3, STileSpriteData::Support3, STileSpriteData::Support1, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Guest, STileSpriteData::SmallObject1, STileSpriteData::SmallObject2, STileSpriteData::Support2, STileSpriteData::Side2, STileSpriteData::Side1 },
+		{ STileSpriteData::Cliff2, STileSpriteData::Cliff3, STileSpriteData::Cliff1, STileSpriteData::Cliff0, STileSpriteData::Ground, STileSpriteData::Side2, STileSpriteData::Side3, STileSpriteData::Support3, STileSpriteData::SmallObject3, STileSpriteData::SmallObject2, STileSpriteData::Support2, STileSpriteData::Support0, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Guest, STileSpriteData::SmallObject0, STileSpriteData::SmallObject1, STileSpriteData::Support1, STileSpriteData::Side1, STileSpriteData::Side0 },
+		{ STileSpriteData::Cliff1, STileSpriteData::Cliff2, STileSpriteData::Cliff0, STileSpriteData::Cliff3, STileSpriteData::Ground, STileSpriteData::Side1, STileSpriteData::Side2, STileSpriteData::Support2, STileSpriteData::SmallObject2, STileSpriteData::SmallObject1, STileSpriteData::Support1, STileSpriteData::Support3, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Guest, STileSpriteData::SmallObject3, STileSpriteData::SmallObject0, STileSpriteData::Support0, STileSpriteData::Side0, STileSpriteData::Side3 },
+		{ STileSpriteData::Cliff0, STileSpriteData::Cliff1, STileSpriteData::Cliff3, STileSpriteData::Cliff2, STileSpriteData::Ground, STileSpriteData::Side0, STileSpriteData::Side1, STileSpriteData::Support1, STileSpriteData::SmallObject1, STileSpriteData::SmallObject0, STileSpriteData::Support0, STileSpriteData::Support2, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Guest, STileSpriteData::SmallObject2, STileSpriteData::SmallObject3, STileSpriteData::Support3, STileSpriteData::Side3, STileSpriteData::Side2 }
 	};
 }
 
@@ -230,6 +230,7 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 
 						const bool bGhost = aTiles[i].m_sData == "ghost";
 						if (bPreview && (bGhost || aTiles[i].m_sData == "selector")) continue;
+						const bool bHit = !bGhost && aTiles[i].m_sData != "guest"; //the mouse goes through them to what is below
 
 						Vec vRenderPos = vTilePos;
 						vRenderPos.y -= aTiles[i].m_nHeight;
@@ -262,7 +263,7 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 						Rect.SetPos(vRenderPos);
 						Rect.SetSize(pSprite->GetSize());
 						IntVec vMousePos = ScreenToView(Input::GetMousePos());
-						if (!bPreview && !bGhost && Rect.IsInside(vMousePos))
+						if (!bPreview && bHit && Rect.IsInside(vMousePos))
 						{
 							SSpriteBinding Binding;
 							Binding.m_Hit.m_vTile = { x,y };
@@ -753,6 +754,7 @@ void CTiledMap::InitTestMap()
 	
 
 	
+	AddGuests(30);
 }
 
 
@@ -1418,6 +1420,8 @@ void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 
 void CTiledMap::Update()
 {
+	UpdateGuests();
+
 	m_Renderer.ClearGhost();
 	m_Renderer.Update();
 
@@ -3060,4 +3064,184 @@ void CTiledMap::SetInteractionMode(EInteractionMode eMode)
 {
 	m_eMode = eMode;
 	m_Renderer.ClearGhostTextures(); //the next tool has other images
+}
+
+namespace
+{
+	const double g_fGuestSpeed = 0.7; //tiles per second
+	const char* g_sGuestImage = "resources/guests/guests.png"; //the looks of the guests side by side
+	const IntVec g_vGuestSize = { 10,24 };
+	const int g_nGuestLooks = 4;
+	const IntVec s_aGuestDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } }; //over edge i
+}
+
+void CTiledMap::AddGuests(int nCount)
+{
+	const STextureRef Texture = CTexture::LoadTexture(g_sGuestImage, "", true);
+	std::vector<IntVec> aPlaces;
+	for (int y = 0; y < m_vSize.y; ++y)
+	{
+		for (int x = 0; x < m_vSize.x; ++x)
+		{
+			if (CanStandOn({ x,y })) aPlaces.push_back({ x,y });
+		}
+	}
+	if (aPlaces.empty()) return;
+
+	std::uniform_real_distribution<float> Offset(0.2f, 0.8f);
+	for (int n = 0; n < nCount; ++n)
+	{
+		const IntVec vTile = aPlaces[std::uniform_int_distribution<size_t>(0, aPlaces.size() - 1)(m_Random)];
+		const int nLook = std::uniform_int_distribution<int>(0, g_nGuestLooks - 1)(m_Random);
+		SGuest Guest;
+		Guest.m_vPos = Vec(vTile.x + Offset(m_Random), vTile.y + Offset(m_Random));
+		Guest.m_vTarget = Guest.m_vPos;
+		Guest.m_fWait = std::uniform_real_distribution<double>(0, 2)(m_Random);
+		for (int i = 0; i < 4; ++i)
+		{
+			std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
+			pSprite->SetTexture(Texture);
+			pSprite->SetSourceRect(IntRect(nLook * g_vGuestSize.x, 0, g_vGuestSize.x, g_vGuestSize.y));
+			pSprite->SetSize(Vec((float)g_vGuestSize.x, (float)g_vGuestSize.y));
+			Guest.m_aSprites.push_back(pSprite);
+		}
+		m_aGuests.push_back(Guest);
+	}
+}
+
+bool CTiledMap::CanStandOn(IntVec vPos) const
+{
+	if (vPos.x < 0 || vPos.x >= m_vSize.x || vPos.y < 0 || vPos.y >= m_vSize.y) return false;
+	const int nIndex = vPos.y * m_vSize.x + vPos.x;
+	return GetWaterShape(m_aTiles[nIndex]) == Water_Dry && m_aPoolTiles[nIndex].empty() && m_aObjects[nIndex].empty();
+}
+
+bool CTiledMap::CanWalk(IntVec vFrom, int nEdge) const
+{
+	const IntVec vTo = vFrom + s_aGuestDirections[nEdge];
+	if (!CanStandOn(vTo)) return false;
+
+	//the ground has to go on without a step: the neighbour's corners at the same places are nEdge+3 and nEdge+2
+	const int* aFrom = m_aTiles[vFrom.y * m_vSize.x + vFrom.x].m_aHeights;
+	const int* aTo = m_aTiles[vTo.y * m_vSize.x + vTo.x].m_aHeights;
+	const int nFirst = aFrom[nEdge], nSecond = aFrom[(nEdge + 1) % 4];
+	if (aTo[(nEdge + 3) % 4] != nFirst || aTo[(nEdge + 2) % 4] != nSecond) return false;
+
+	//a railing on the ground, on either side of the edge
+	auto IsBlocked = [&](IntVec vTile, int nTileEdge, int nA, int nB)
+	{
+		for (const SPlacedEdge& Edge : m_aEdges[vTile.y * m_vSize.x + vTile.x])
+		{
+			if (Edge.m_nEdge == nTileEdge && Edge.GetFirstHeight() == nA && Edge.GetSecondHeight() == nB) return true;
+		}
+		return false;
+	};
+	return !IsBlocked(vFrom, nEdge, nFirst, nSecond) && !IsBlocked(vTo, (nEdge + 2) % 4, nSecond, nFirst);
+}
+
+double CTiledMap::GetGroundHeightAt(Vec vPos) const
+{
+	const int x = (std::min)((std::max)((int)std::floor(vPos.x), 0), m_vSize.x - 1);
+	const int y = (std::min)((std::max)((int)std::floor(vPos.y), 0), m_vSize.y - 1);
+	const double u = vPos.x - x, v = vPos.y - y;
+	const int* h = m_aTiles[y * m_vSize.x + x].m_aHeights;
+
+	//corner 0 is at u=0 v=0, 1 at u=1 v=0, 2 at u=1 v=1, 3 at u=0 v=1. The fold is the same as in GetMiddleHeightOf
+	if (h[1] == h[3] && (h[0] != h[2] || h[1] <= h[0]))
+	{
+		if (u + v <= 1) return h[0] + (h[1] - h[0]) * u + (h[3] - h[0]) * v;
+		return h[2] + (h[3] - h[2]) * (1 - u) + (h[1] - h[2]) * (1 - v);
+	}
+	if (u >= v) return h[0] + (h[1] - h[0]) * u + (h[2] - h[1]) * v;
+	return h[0] + (h[3] - h[0]) * v + (h[2] - h[3]) * u;
+}
+
+void CTiledMap::PickGuestTarget(SGuest& Guest)
+{
+	const IntVec vTile = { (int)std::floor(Guest.m_vPos.x), (int)std::floor(Guest.m_vPos.y) };
+	std::uniform_real_distribution<double> Chance(0, 1);
+
+	//sometimes it stops for a while
+	if (Chance(m_Random) < 0.2)
+	{
+		Guest.m_fWait = std::uniform_real_distribution<double>(1, 4)(m_Random);
+		return;
+	}
+
+	std::vector<int> aEdges;
+	for (int i = 0; i < 4; ++i)
+	{
+		if (CanWalk(vTile, i)) aEdges.push_back(i);
+	}
+	if (aEdges.empty())
+	{
+		Guest.m_fWait = 1;
+		return;
+	}
+
+	//it likes to go on straight
+	int nEdge = aEdges[std::uniform_int_distribution<size_t>(0, aEdges.size() - 1)(m_Random)];
+	if (std::find(aEdges.begin(), aEdges.end(), Guest.m_nDirection) != aEdges.end() && Chance(m_Random) < 0.6)
+	{
+		nEdge = Guest.m_nDirection;
+	}
+	Guest.m_nDirection = nEdge;
+
+	//Somewhere in the middle part of the next tile. From the middle part of this one the way goes over the shared edge only, not through a third tile
+	std::uniform_real_distribution<float> Offset(0.2f, 0.8f);
+	const IntVec vNext = vTile + s_aGuestDirections[nEdge];
+	Guest.m_vTarget = Vec(vNext.x + Offset(m_Random), vNext.y + Offset(m_Random));
+}
+
+void CTiledMap::UpdateGuests()
+{
+	//all of them are taken off first, then put where they are now
+	for (SGuest& Guest : m_aGuests)
+	{
+		if (Guest.m_vShownTile != IntVec(-1, -1)) m_Renderer.RemoveSprites(Guest.m_vShownTile, STileSpriteData::Guest, "guest");
+	}
+
+	const float fStep = (float)(g_fGuestSpeed * Time::frame);
+	for (SGuest& Guest : m_aGuests)
+	{
+		if (Guest.m_fWait > 0)
+		{
+			Guest.m_fWait -= Time::frame;
+		}
+		else
+		{
+			const float dx = Guest.m_vTarget.x - Guest.m_vPos.x;
+			const float dy = Guest.m_vTarget.y - Guest.m_vPos.y;
+			const float fDistance = std::sqrt(dx * dx + dy * dy);
+			if (fDistance <= fStep)
+			{
+				Guest.m_vPos = Guest.m_vTarget;
+				PickGuestTarget(Guest);
+			}
+			else
+			{
+				Guest.m_vPos = Vec(Guest.m_vPos.x + dx / fDistance * fStep, Guest.m_vPos.y + dy / fDistance * fStep);
+			}
+		}
+
+		const IntVec vTile = { (std::min)((std::max)((int)std::floor(Guest.m_vPos.x), 0), m_vSize.x - 1),
+			(std::min)((std::max)((int)std::floor(Guest.m_vPos.y), 0), m_vSize.y - 1) };
+		const int nHeight = (int)std::lround(GetGroundHeightAt(Guest.m_vPos) * 16);
+
+		//its place in the tile in every view rotation: a and b are the tile coordinates as seen in the view, from the middle of the tile
+		const float cx = Guest.m_vPos.x - vTile.x - 0.5f;
+		const float cy = Guest.m_vPos.y - vTile.y - 0.5f;
+		const float aViews[4][2] = { { cx,cy },{ -cy,cx },{ -cx,-cy },{ cy,-cx } };
+		for (int k = 0; k < 4; ++k)
+		{
+			const float fX = 32 + (aViews[k][0] - aViews[k][1]) * 32;
+			const float fY = 16 + (aViews[k][0] + aViews[k][1]) * 16;
+			Guest.m_aSprites[k]->SetPos(Vec(std::round(fX) - g_vGuestSize.x / 2, std::round(fY) - g_vGuestSize.y + 1));
+		}
+		SSpriteData Sprite(Guest.m_aSprites, nHeight, 0);
+		Sprite.m_nSortHeight = nHeight;
+		Sprite.m_sData = "guest";
+		m_Renderer.AddSprite(vTile, STileSpriteData::Guest, Sprite);
+		Guest.m_vShownTile = vTile;
+	}
 }
