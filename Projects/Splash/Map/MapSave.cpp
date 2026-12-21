@@ -1,4 +1,4 @@
-#include "TiledMapRenderer.h"
+#include "TiledMap.h"
 #include <fstream>
 #include <iterator>
 #include <direct.h>
@@ -563,8 +563,7 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		}
 	}
 
-	m_aWalkChunks.clear(); //everything is made again
-	m_bWalkMapChanged = true;
+	m_WalkMap.MarkAllChanged();
 	AddGuests(nGuests);
 
 	if (nSkipped > 0)

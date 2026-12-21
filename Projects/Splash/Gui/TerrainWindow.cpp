@@ -1,5 +1,5 @@
 #include "TerrainWindow.h"
-#include "Map/TiledMapRenderer.h"
+#include "Map/TiledMap.h"
 
 PToolWindow CTerrainWindow::Create(CTiledMap* pMap, const std::string& sTitle, const std::vector<SToolOption>& aOptions)
 {

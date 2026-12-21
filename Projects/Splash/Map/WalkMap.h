@@ -1,0 +1,102 @@
+#pragma once
+#include "Handy2D.h"
+#include <vector>
+
+class CTiledMap;
+
+//the next tile over edge i of a tile
+extern const IntVec g_aWalkDirections[4];
+
+//Where guests can walk: one surface for every road of a tile (roads and floors are the same), with its links to the next tiles.
+//It is made from the roads and railings (CWalkMap::Update), the guests never look at the roads themselves.
+struct SWalkSurface
+{
+	int16_t m_nLevel = 0; //the m_nHeight of the road: its level, the lower end on a slope
+	int8_t m_nSlope = -1; //-1: flat, 0-3: the edge it goes up to
+	uint8_t m_nLinks = 0; //bit i: the guests can go over edge i
+	int16_t m_aNextLevel[4] = {}; //the level of the surface they get to on the next tile, if there is a link
+	uint8_t m_nRegion = 0; //its region in its chunk
+
+	bool HasLink(int nEdge) const { return (m_nLinks & (1 << nEdge)) != 0; }
+	float GetHeight(float u, float v) const; //in levels, at a point of the tile: u and v go from 0 to 1, from corner 0 to corners 1 and 3
+};
+
+//The walk map is cut into chunks of s_nWalkChunkSize x s_nWalkChunkSize tiles, a change only makes its chunks again.
+//A region is a group of surfaces in one chunk that are connected inside the chunk: a short path, a wide road, a plaza, a part of a bridge.
+//The guests can go between regions through portals. Regions are known everywhere by their ID: chunk index * 256 + their index in the chunk.
+static const int s_nWalkChunkSize = 8;
+
+struct SWalkRegion
+{
+	int m_nSurfaces = 0;
+	std::vector<int> m_aPortals; //indices into CWalkMap::GetPortals()
+};
+
+struct SWalkChunk
+{
+	std::vector<SWalkSurface> m_aSurfaces;
+	std::vector<uint16_t> m_aFirst; //the surfaces of the chunk's tile i (in rows) are from m_aFirst[i] to m_aFirst[i+1]
+	std::vector<SWalkRegion> m_aRegions; //at most 256
+	bool m_bChanged = true;
+};
+
+//Where two regions of neighbouring chunks meet: a run of tiles along the border of the chunks, where the guests can go over.
+//One side is always the left or upper chunk, the portal goes over the right (edge 1) or lower (edge 2) edge of its tiles.
+struct SPortal
+{
+	IntVec m_vTile; //the first tile on side A
+	int8_t m_nEdge = 1; //1: to +x, 2: to +y. The tiles of the run go along the other axis
+	int m_nLength = 1;
+	int m_nRegionA = 0, m_nRegionB = 0; //IDs
+};
+
+//A place the guests can go to: one or more surfaces (tile and level).
+//Its distance field says for every surface of the walk map how many steps it is from there, so a guest only looks at the tiles next to it.
+struct SDestination
+{
+	std::vector<std::pair<IntVec, int>> m_aPlaces;
+	std::vector<uint16_t> m_aDistance; //by the index of the surface in the whole walk map (CWalkMap::GetSurfaceIndex), 0xFFFF: no way there
+	bool m_bExit = false; //the exits of the map: the guests only go there to leave
+};
+
+//Where the guests can walk, made from the map's roads and railings: the surfaces in chunks, their regions and portals,
+//and the destinations with their distance fields. The guests use only this, never the roads themselves.
+class CWalkMap
+{
+public:
+	CWalkMap(const CTiledMap& Map) : m_Map(Map) {}
+
+	void MarkChanged(IntVec vPos); //the roads or railings of this tile changed: its chunk, and the chunks next to it
+	void MarkAllChanged() { m_aChunks.clear(); m_bChanged = true; } //everything is made again, like after a load
+	bool IsChanged() const { return m_bChanged; }
+	void Update(); //makes the changed chunks again, then the portals, the exits and the fields
+
+	IntVec GetSize() const { return m_vSize; }
+	const SWalkSurface* FindSurface(IntVec vPos, int nLevel) const; //nullptr: none (or not on the map)
+	int GetSurfaceIndex(IntVec vPos, int nLevel) const; //in the whole walk map, -1: none
+	int GetSurfaceCount() const { return m_aChunkSurfaceStart.empty() ? 0 : m_aChunkSurfaceStart.back(); }
+	std::vector<std::pair<IntVec, int>> GetPlaces() const; //every surface: its tile and level
+	int GetChunkIndex(IntVec vPos) const { return (vPos.y / s_nWalkChunkSize) * m_vChunks.x + vPos.x / s_nWalkChunkSize; }
+	int GetRegionID(IntVec vPos, const SWalkSurface& Surface) const { return GetChunkIndex(vPos) * 256 + Surface.m_nRegion; }
+	const std::vector<SWalkChunk>& GetChunks() const { return m_aChunks; }
+	const std::vector<SPortal>& GetPortals() const { return m_aPortals; }
+
+	int AddDestination(const std::vector<std::pair<IntVec, int>>& aPlaces); //surfaces: tile and level. Returns its index
+	const std::vector<SDestination>& GetDestinations() const { return m_aDestinations; }
+	int GetExitDestination() const { return m_nExitDestination; } //-1: before the first update
+private:
+	void UpdateChunk(int nChunk); //its surfaces and regions
+	void UpdatePortals();
+	void UpdateField(SDestination& Destination);
+
+	const CTiledMap& m_Map;
+	IntVec m_vSize;
+	std::vector<SWalkChunk> m_aChunks;
+	IntVec m_vChunks; //how many chunks there are in each direction
+	std::vector<SPortal> m_aPortals;
+	bool m_bChanged = true; //a chunk changed
+	std::vector<int> m_aChunkSurfaceStart; //the index of the first surface of each chunk in the whole walk map, and the count of all at the end
+	std::vector<SDestination> m_aDestinations;
+	//The exits are the surfaces on the border of the map, one destination has all of them, so its field leads to the nearest one
+	int m_nExitDestination = -1;
+};

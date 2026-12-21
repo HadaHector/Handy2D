@@ -147,9 +147,17 @@
     <ClCompile Include="IO\JsonIO.cpp" />
     <ClCompile Include="Splash.cpp" />
     <ClCompile Include="SplashGame.cpp" />
+    <ClCompile Include="Map\Guests.cpp" />
     <ClCompile Include="Map\MapSave.cpp" />
     <ClCompile Include="Map\Pool.cpp" />
     <ClCompile Include="Map\TiledMapRenderer.cpp" />
+    <ClCompile Include="Map\Objects.cpp" />
+    <ClCompile Include="Map\Pools.cpp" />
+    <ClCompile Include="Map\Roads.cpp" />
+    <ClCompile Include="Map\Terrain.cpp" />
+    <ClCompile Include="Map\TestMap.cpp" />
+    <ClCompile Include="Map\TiledMap.cpp" />
+    <ClCompile Include="Map\WalkMap.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Handy2D\Handy2D.vcxproj">
@@ -187,8 +195,11 @@
     <ClInclude Include="resource.h" />
     <ClInclude Include="SplashGame.h" />
     <ClInclude Include="Map\Box.h" />
+    <ClInclude Include="Map\Guests.h" />
     <ClInclude Include="Map\Pool.h" />
+    <ClInclude Include="Map\TiledMap.h" />
     <ClInclude Include="Map\TiledMapRenderer.h" />
+    <ClInclude Include="Map\WalkMap.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="Splash.rc" />

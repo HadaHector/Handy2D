@@ -1,7 +1,7 @@
 #include "Toolbar.h"
 #include "RoadWindow.h"
 #include "TerrainWindow.h"
-#include "Map/TiledMapRenderer.h"
+#include "Map/TiledMap.h"
 #include "Assets/Asset.h"
 #include "Assets/EdgeAsset.h"
 

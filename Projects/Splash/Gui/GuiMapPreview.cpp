@@ -1,5 +1,5 @@
 #include "GuiMapPreview.h"
-#include "Map/TiledMapRenderer.h"
+#include "Map/TiledMap.h"
 
 CGuiMapPreview::CGuiMapPreview(CTiledMap* pMap)
 	: m_pMap(pMap), m_pSprite(std::make_shared<CTargetSprite>())

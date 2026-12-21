@@ -1,0 +1,363 @@
+#pragma once
+#include "Map/TiledMapRenderer.h"
+#include <algorithm>
+#include <random>
+#include "Data/DataLink.h"
+#include "Map/Pool.h"
+#include "Map/Box.h"
+#include "Map/WalkMap.h"
+#include "Map/Guests.h"
+
+class CAsset;
+class CTileAsset;
+class CCliffAsset;
+class CEdgeAsset;
+class CRoadAsset;
+class CPoolAsset;
+class CSupportAsset;
+
+
+struct STileData
+{
+	int m_nHeigth;
+	int m_aHeights[4];
+	uint8_t m_nTileType = 0; //index into CTiledMap::m_aTileTypes
+	int m_nWaterHeight = 0; //level of the water, the parts of the tile below it are under water. 0: no water, a tile that runs dry is always reset to this
+};
+
+//One tile of a road. They aren't part of STileData: there can be more of them on a tile, at different heights.
+struct SRoad
+{
+	int m_nHeight = 0; //level of the road, on a slope of its lower end
+	int m_nSlope = -1; //-1: flat, 0-3: the edge it goes up to
+	uint8_t m_nRoadType = 0; //index into CTiledMap::m_aRoadTypes
+	uint8_t m_nSupportType = 0; //index into CTiledMap::m_aSupportTypes, only visible where the road isn't on the ground
+	//made by UpdateRoads. Bits 0-3: connected over edge i, bits 4-7: the road is filled around corner i, so there is no border
+	uint8_t m_nConnections = 0;
+
+	bool IsConnected(int nEdge) const { return (m_nConnections & (1 << nEdge)) != 0; }
+	bool IsFilled(int nCorner) const { return (m_nConnections & (16 << nCorner)) != 0; }
+	int GetCornerHeight(int nCorner) const { return m_nHeight + (m_nSlope >= 0 && (nCorner == m_nSlope || nCorner == (m_nSlope + 1) % 4) ? 1 : 0); }
+	int GetEdgeHeight(int nEdge) const; //level of the road at an edge, -1: it can't be connected there (the sides of a slope)
+};
+
+//One tile of a pool. Its rim is at the height of the ground, and it is drawn instead of the ground.
+struct SPoolTile
+{
+	int m_nHeight = 0; //level of the rim
+	int m_nPoolID = 0; //the pool it belongs to, only tiles of the same pool are connected
+	uint8_t m_nDepth = 0; //which depth of the pool type, tiles with different depths are connected too
+	//made by UpdatePoolTiles. Bits 0-3: connected over edge i, bits 4-7: the pool is filled around corner i, so there is no rim
+	uint8_t m_nConnections = 0;
+
+	bool IsConnected(int nEdge) const { return (m_nConnections & (1 << nEdge)) != 0; }
+	bool IsFilled(int nCorner) const { return (m_nConnections & (16 << nCorner)) != 0; }
+};
+
+//Something that was placed on a tile, like a tree. It has no ID, it is only known by its place in the list of the tile.
+//These all stand on the ground.
+struct SPlacedObject
+{
+	const CAsset* m_pAsset = nullptr;
+	int m_nHeight = 0; //of the ground below it, in pixels
+	uint8_t m_nCorner = 0; //its quarter of the tile, only for small objects
+	uint8_t m_nRotation = 0;
+};
+
+//A railing on an edge of a tile. It stands on the ground or on a road, and it can't be there without them. It has no boxes, there can be one on an edge at each height.
+struct SPlacedEdge
+{
+	const CEdgeAsset* m_pAsset = nullptr;
+	int m_nHeight = 0; //level of its lower end
+	int m_nSlope = 0; //0: level, 1: the end at corner m_nEdge is one higher, -1: the other end is
+	uint8_t m_nEdge = 0;
+
+	int GetFirstHeight() const { return m_nHeight + (m_nSlope > 0 ? 1 : 0); } //at corner m_nEdge
+	int GetSecondHeight() const { return m_nHeight + (m_nSlope < 0 ? 1 : 0); } //at the next corner
+};
+
+//the terrain under a point of the screen
+struct STerrainHit
+{
+	IntVec m_vTile = { -1,-1 }; //{-1,-1}: no terrain there
+	int m_nCorner = -1; //the nearest corner of the tile, numbered like STileData::m_aHeights in every view rotation
+	bool m_bMiddle = false; //it is on the ground and near the middle of the tile, not to a corner
+	int m_nEdge = -1; //the nearest edge of the tile, edge i is between corners i and i+1
+};
+
+enum class ERoadSlope
+{
+	Down,
+	Flat,
+	Up
+};
+
+enum EInteractionMode
+{
+	EInteraction_Select,
+	EInteraction_LandMove,
+	EInteraction_GroundPaint,
+	EInteraction_WaterUp,
+	EInteraction_WaterDown,
+	EInteraction_ObjectBuild,
+	EInteraction_EdgeBuild,
+	EInteraction_RoadBuild,
+	EInteraction_RaisedRoadBuild,
+	EInteraction_PoolBuild
+};
+
+
+class CTiledMap 
+{
+public:
+	CTiledMap() : m_Renderer({ 0,0,512,512 }), m_WalkMap(*this), m_Guests(m_WalkMap, m_Renderer) {};
+	//The walk map and the guests point back into the map, a copy would still point into the original
+	CTiledMap(const CTiledMap&) = delete;
+	CTiledMap& operator=(const CTiledMap&) = delete;
+
+	CTiledMapRenderer m_Renderer;
+	
+	IntVec GetSize() const { return m_vSize; }
+	void SetSize(IntVec vSize);
+	
+	STileData& GetTileData(IntVec vPos);
+	int GetHeight(IntVec vPos);
+	int GetMiddleHeight(IntVec vPos); //height of the ground in the middle of the tile, in pixels
+	int GetQuarterHeight(IntVec vPos, int nCorner); //height of the ground in the middle of a quarter, in pixels
+
+	//Finds the terrain at a screen position. Only looks at the ground and the cliffs, so objects never cover it.
+	//A cliff counts as part of the tile above it, with the nearer corner of that edge.
+	//bWater: the water surface counts too, it hides the ground below it. There is no corner and edge (-1) for a hit on the water.
+	STerrainHit GetTerrainHit(IntVec vScreenPos, bool bWater = false) const;
+
+	void InitTestMap();
+
+	//Saving and loading, in MapSave.cpp. The file is json, the path is UTF-8, its folders are made when needed.
+	//false: it couldn't be done, sError says why. A failed load leaves the map as it was.
+	//A load can succeed with sError set: the things that didn't fit were left out.
+	bool SaveToFile(const std::string& sPath, std::string& sError) const;
+	bool LoadFromFile(const std::string& sPath, std::string& sError);
+
+	void AddGuests(int nCount) { UpdateWalkMap(); m_Guests.Add(nCount); } //at random exits, if there are any
+	void SetGuestArrivalRate(float fPerSecond) { m_Guests.SetArrivalRate(fPerSecond); } //new guests come at the exits
+	//How fast the game goes: the guests and the pools. The camera and the tools don't change
+	void ChangeGameSpeed(int nSteps); //+1: the next faster speed, -1: the next slower. The slowest is paused
+	double GetGameSpeed() const;
+	double GetGameFrame() const { return Time::frame * GetGameSpeed(); } //the seconds of the game in this frame
+	int AddDestination(const std::vector<std::pair<IntVec, int>>& aPlaces) { return m_WalkMap.AddDestination(aPlaces); } //surfaces: tile and level. Returns its index
+	//A debug view, it changes on every call: off, the regions (the outline of every walkable surface in the color of its region, the portals white),
+	//then the distance field of each destination (white: the destination, yellow to blue: near to far)
+	void CycleWalkView();
+
+	//for the walk map
+	const std::vector<SRoad>& GetRoads(IntVec vPos) const { return m_aRoads[vPos.y * m_vSize.x + vPos.x]; }
+	const SRoad* FindRoad(IntVec vPos, int nEdge, int nHeight) const; //the road that has this height at that edge, nullptr: none (or not on the map)
+	bool IsRailingAt(IntVec vPos, int nEdge, int nFirst, int nSecond) const; //a railing on this edge, with its ends at these levels
+	//Moves the land up (nDirection 1) or down (-1) by one level. Going up only the lowest corners of these tiles move, going down
+	//only the highest ones, so uneven land becomes flat first. nCorner: only this corner of them, -1: all.
+	//Corners next to each other on a tile can only be one level apart, so the others are pulled along when needed.
+	//bSmooth: the other tiles follow where they are at the same height, otherwise they don't change, so there will be cliffs.
+	//A tile that is raised out of the water loses it, lowering it again doesn't bring it back.
+	//false: not possible and nothing is changed. Something is in the way (see CanChangeTerrain), or it would go below height 0.
+	bool MoveLand(const std::vector<IntVec>& aTiles, int nCorner, int nDirection, bool bSmooth);
+	void PaintGround(const std::vector<IntVec>& aTiles, uint8_t nTileType); //index into m_aTileTypes
+	void SetGroundToPaint(uint8_t nTileType) { m_nGroundToPaint = nTileType; }
+
+	//the settings of the land and ground tools
+	static const int s_nMaxBrushSize = 7;
+	int GetBrushSize() const { return m_nBrushSize; } //in tiles, the brush is a square
+	void SetBrushSize(int nSize);
+	bool IsLandSmooth() const { return m_bLandSmooth; }
+	void SetLandSmooth(bool bSmooth) { m_bLandSmooth = bSmooth; }
+
+	void UpdateTerrainSprites(IntVec vPos);
+	void UpdateWaterSprites(IntVec vPos);
+
+	//Moves the level of the whole connected water up (nDirection 1) or down (-1) by one. Going up it floods every place it can reach,
+	//going down the tiles that run dry lose their water. Up on a dry tile starts a new water there.
+	//false: not possible and nothing is changed, it would flood something
+	bool MoveWater(IntVec vPos, int nDirection);
+	void UpdateTerrainSprites(IntRect vArea);
+	void Update();
+
+	//Puts an object on the ground. nCorner: which quarter of the tile gets it, only used by small objects
+	//false: there is no place for it
+	bool CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation = 0, int nCorner = 0);
+	void SetObjectToBuild(const CAsset* pAsset);
+
+	//Puts a railing on an edge of the tile, replaces the one that is already there at this height. Surface: what it stands on, the tile itself
+	//or the shape of a road on it (GetRoadShape). false: an end of the edge is under water
+	bool CreateEdge(const CEdgeAsset* pAsset, IntVec vPos, int nEdge, const STileData& Surface);
+	STileData GetRoadShape(const SRoad& Road, IntVec vPos) const; //the tile, as if its ground was at the road
+	void SetEdgeToBuild(const CEdgeAsset* pAsset);
+
+	//Puts a road on the ground and connects it to the ones next to it. Replaces the road that is already there at that height.
+	//false: not possible, the ground has to be flat or a simple slope, not under water, and nothing can be in the way
+	bool CreateRoad(uint8_t nRoadType, IntVec vPos);
+	void SetRoadToBuild(uint8_t nRoadType); //index into m_aRoadTypes
+
+	//The settings of the raised road tool. The level is where the next tile starts, it changes when slopes are built
+	int GetRoadLevel() const { return m_nRoadLevel; }
+	void SetRoadLevel(int nLevel) { m_nRoadLevel = (std::max)(0, nLevel); }
+	ERoadSlope GetRoadSlope() const { return m_eRoadSlope; }
+	void SetRoadSlope(ERoadSlope eSlope) { m_eRoadSlope = eSlope; }
+	uint8_t GetSupportToBuild() const { return m_nSupportToBuild; } //index into m_aSupportTypes, used by all roads
+	void SetSupportToBuild(uint8_t nSupportType) { m_nSupportToBuild = nSupportType; }
+
+	//A new pool without tiles and water
+	CPool& CreatePool(uint8_t nPoolType);
+	CPool* GetPool(int nID) const; //nullptr: there is no pool with this ID
+	double GetPoolCapacity(const CPool& Pool) const; //the amount of water when it is full
+	//Adds a tile to a pool, or changes the depth of one that it already has.
+	//false: not possible. The pool has to be empty and the tile next to it. The ground has to be flat, at the height of the pool,
+	//without natural water or anything else in the way, and nothing around it can be lower.
+	bool AddPoolTile(CPool& Pool, IntVec vPos, uint8_t nDepth = 0);
+	void SetPoolToBuild(uint8_t nPoolType); //index into m_aPoolTypes
+
+	//Removes what this sprite belongs to: an object, a railing, a road or a tile of a pool.
+	//false: nothing to remove there, or it isn't possible (see RemovePoolTile)
+	bool RemoveAt(const SSpriteHit& Hit);
+	//false: not possible. The pool has to be empty and has to stay in one piece. Without its last tile the pool is gone.
+	bool RemovePoolTile(IntVec vPos, int nHeight);
+
+	void SetInteractionMode(EInteractionMode eMode);
+	EInteractionMode GetInteractionMode() const { return m_eMode; }
+
+private:
+	//the sprite of a tile look that fits the shape of the tile, no sprites in it if there is none
+	SSpriteData GetGroundSprite(const CTileAsset& Asset, const STileData& Data) const;
+	int GetGroundSortHeight(const STileData& Data) const; //its lowest corner, in pixels
+
+	enum EWaterShape
+	{
+		Water_Dry = -1,
+		//0-3: only the half at that corner is wet
+		Water_Full = 4
+	};
+	int GetWaterShape(const STileData& Data) const;
+	bool IsInWater(const SPlacedObject& Object, const STileData& Data) const; //it can stand at the shore
+	bool IsAnythingInWater(IntVec vPos, const STileData& Data) const; //would the things on this tile be under water, if it was like this?
+
+	enum ESelector
+	{
+		Selector_Tile,    //the outline of the tile
+		Selector_Corner,  //the outline of the tile, with one corner highlighted
+		Selector_Edge,    //the outline of the tile, with one edge highlighted
+		Selector_Quarter, //one quarter of the tile
+		Selector_Water,   //the surface of the water, or the outline of the tile if it is dry
+	};
+	//tile {-1,-1}: no selector, nPart: the number of the corner, edge or quarter, pSurface: an other shape instead of the tile's own
+	void AddSelector(IntVec vTile, ESelector eType, int nPart, const STileData* pSurface = nullptr);
+
+	//how an edge of a tile looks in a view rotation
+	struct SEdgeView
+	{
+		int m_nSide; //0: back right, 1: front right, 2: front left, 3: back left
+		int m_nSlope; //0: level, 1: the left end is higher, -1: the right end is higher
+	};
+	SEdgeView GetEdgeView(const STileData& Data, int nEdge, int nRotation) const;
+
+	//the space that the placed things take up, in the coordinates of the map
+	std::vector<SBox> GetObjectBoxes(const SPlacedObject& Object, IntVec vPos) const;
+	SBox GetRoadBox(const SRoad& Road, IntVec vPos) const;
+	SBox GetPoolBox(const SPoolTile& Tile, int nPoolType, IntVec vPos) const;
+	//Is there nothing in this space? It doesn't check the ground. The road and pool tile that will be replaced can be ignored.
+	bool IsFree(const SBox& Box, const SRoad* pIgnoredRoad = nullptr, const SPoolTile* pIgnoredPool = nullptr) const;
+	void UpdateTileHeight(STileData& Data) const; //the tile's own height, from its corners
+	std::vector<IntVec> GetBrushTiles(IntVec vMiddle) const; //only the ones on the map
+	bool IsLandCorner(const STerrainHit& Hit) const { return m_nBrushSize == 1 && !m_bLandSmooth && !Hit.m_bMiddle; } //only that corner is moved, not the whole tile
+	void DragLand(const STerrainHit& Hit); //the land tool: press on the land, and move the mouse up or down
+	//Can the corners of the tile get these heights? The ground can't move below the things that are attached to it (pools, objects, railings),
+	//it can't go into anything else, it can't be lower than a pool next to it, and the water of the tile can't flood anything.
+	bool CanChangeTerrain(IntVec vPos, const int* aNewHeights) const;
+
+	//The steps of building something: what it would be at this place, can it be there, and how it looks. The ghost uses them too.
+	SPlacedObject MakeObject(const CAsset* pAsset, IntVec vPos, int nRotation, int nCorner);
+	bool CanPlaceObject(const SPlacedObject& Object, IntVec vPos) const;
+	SSpriteData GetObjectSprite(const SPlacedObject& Object) const;
+	STileSpriteData::ETileSpriteSlot GetObjectSlot(const SPlacedObject& Object) const;
+	bool CanPlaceEdge(int nEdge, const STileData& Surface) const;
+	bool IsOnRoad(const SPlacedEdge& Edge, IntVec vPos) const;
+	bool IsOpenSide(const SRoad& Road, IntVec vPos, int nEdge) const; //is it above the ground, without an other road that goes on there?
+	//Does a raised road get a railing here by itself? On the open sides, if there isn't one built by hand
+	bool HasOwnRailing(const SRoad& Road, IntVec vPos, int nEdge) const;
+	void RemoveLooseEdges(IntVec vPos); //the railings that have nothing below them after a road was changed
+	const SRoad* GetRoadUnderCursor(IntVec& vTile) const; //nullptr: the topmost surface at the mouse isn't a road
+	STerrainHit GetSurfaceHit(IntVec vScreenPos, IntVec vTile, const STileData& Surface) const; //the nearest edge of this flat or sloped tile
+	SSpriteData GetEdgeSprite(const CEdgeAsset& Asset, int nEdge, const STileData& Surface) const; //its sort height is the height of the lower end
+	bool MakeRoad(uint8_t nRoadType, IntVec vPos, SRoad& Road) const; //false: it can't be there
+	//Can the road be there, at any height? It can't go into the ground, water, or anything else. It replaces the one at the same height.
+	bool CanPlaceRoad(const SRoad& Road, IntVec vPos) const;
+	//The next tile of a raised road with the current settings. nLevel: where it starts, nDirection: the edge it goes to
+	SRoad MakeRaisedRoad(int nLevel, int nDirection) const;
+	int FindRoadDirection(const STerrainHit& Hit, int nLevel) const; //away from a road that can be continued, or to the nearest edge
+	STerrainHit GetLevelHit(IntVec vScreenPos, int nLevel) const; //the tile and edge at this point, as if the map was flat at this level
+	void DrawRaisedRoad(const STerrainHit& Hit); //the raised road tool
+	//the sprites of the supports and their railings with their slots, none if the road is on the ground
+	using SlotSprite = std::pair<STileSpriteData::ETileSpriteSlot, SSpriteData>;
+	std::vector<SlotSprite> GetSupportSprites(const SRoad& Road, IntVec vPos) const;
+	uint8_t GetRoadConnections(const SRoad& Road, IntVec vPos) const;
+	std::vector<SSpriteData> GetRoadSprites(const SRoad& Road) const;
+	bool CanAddPoolTile(const CPool& Pool, IntVec vPos, uint8_t nDepth) const;
+	void UpdateGhost(const STerrainHit& Hit); //only where the thing can be placed
+
+	void AddRoad(const SRoad& Road, IntVec vPos); //at any height, without checking the place. Replaces the road of the tile at the same height
+	bool HasFlatRoad(IntVec vPos, int nHeight) const;
+	void UpdateRoadsAround(IntVec vPos); //the tile and all the eight around it
+	void UpdateRoads(IntVec vPos); //the connections and sprites of the roads on one tile
+	void UpdateRoadSprites(IntVec vPos);
+
+	const SPoolTile* FindPoolTile(IntVec vPos, int nHeight) const; //nullptr: none (or not on the map)
+	void UpdatePoolTiles(IntVec vPos); //the connections and sprites of the pools on one tile
+	void UpdatePoolSprites(IntVec vPos);
+	const CPoolAsset* GetPoolAsset(const CPool& Pool) const;
+	//how much water there is if its surface is this far below the rim, in all the pools that share it
+	double GetWaterVolume(const CPool& Pool, int nSurface) const;
+	void UpdatePoolWater(); //filling and draining, and shows the changes on the tiles
+	void MarkWalkChanged(IntVec vPos) { m_WalkMap.MarkChanged(vPos); } //the roads or railings of this tile changed
+	void UpdateWalkMap(); //if something changed: the walk map, the guests on it and the debug view
+	void UpdateRegionView(); //the debug view
+	void DrawPool(IntVec vTile, bool bStart); //the pool tool: starting on a pool extends that one, anywhere else starts a new one
+
+	IntVec m_vSize;
+	std::vector<STileData> m_aTiles;
+	std::vector<std::vector<SPlacedObject>> m_aObjects; //the objects of each tile
+	std::vector<std::vector<SPlacedEdge>> m_aEdges; //the railings of each tile
+	std::vector<std::vector<SRoad>> m_aRoads; //the roads of each tile
+	std::vector<TDataLink<CRoadAsset>> m_aRoadTypes; //the road types used on this map, the roads refer to them by index
+	uint8_t m_nRoadToBuild = 0;
+	std::vector<TDataLink<CSupportAsset>> m_aSupportTypes; //the styles of supports used on this map
+	uint8_t m_nSupportToBuild = 0;
+	int m_nRoadLevel = 5;
+	ERoadSlope m_eRoadSlope = ERoadSlope::Flat;
+	int m_nDrawLevel = 0; //while a raised road is drawn, the mouse is at this level. It doesn't follow the slopes, otherwise the tile below the mouse would change
+	SRoad m_LastDrawnRoad; //on m_vLastDrawnTile
+	std::vector<std::vector<SPoolTile>> m_aPoolTiles; //the pool tiles of each tile
+	std::vector<std::unique_ptr<CPool>> m_aPools;
+	int m_nLastPoolID = 0;
+	int m_nDrawnPool = 0; //ID of the pool that is being drawn, 0: none
+	std::vector<TDataLink<CPoolAsset>> m_aPoolTypes; //the pool types used on this map
+	uint8_t m_nPoolToBuild = 0;
+	bool m_bDrawing = false; //the mouse button is held since it was pressed on the map
+	IntVec m_vLastDrawnTile = { -1,-1 }; //the last tile of the drawing
+
+	int m_nBrushSize = 1;
+	bool m_bLandSmooth = true;
+	uint8_t m_nGroundToPaint = 0;
+	bool m_bLandDragged = false;
+	STerrainHit m_LandDragHit; //where the land was pressed
+	int m_nLandDragY = 0; //the mouse in the last frame, on the screen
+	double m_fLandDrag = 0; //how far the mouse went up since the last step, in the pixels of the view
+	//the ground types used on this map, the tiles refer to them by index (STileData::m_nTileType)
+	std::vector<TDataLink<CTileAsset>> m_aTileTypes;
+	TDataLink<CCliffAsset> m_CliffType;
+	TDataLink<CTileAsset> m_SelectorType;
+	const CAsset* m_pAssetToBuild = nullptr;
+	const CEdgeAsset* m_pEdgeToBuild = nullptr;
+	STileData m_EdgeSurface; //what is under the mouse while railings are built
+	EInteractionMode m_eMode = EInteraction_Select;
+	CWalkMap m_WalkMap;
+	CGuests m_Guests; //after m_WalkMap and m_Renderer, it uses them
+	int m_nGameSpeed = 3; //an index into the speeds, 0 is paused
+	int m_nWalkView = 0; //0: off, 1: regions, 2+: the field of a destination
+};

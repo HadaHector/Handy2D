@@ -1,6 +1,7 @@
 #pragma once
 #include "Handy2D.h"
 #include "Map/TiledMapRenderer.h"
+#include "Map/Box.h"
 #include "Data/DataStore.h"
 
 //an asset is a description of an object that can be placed on the map

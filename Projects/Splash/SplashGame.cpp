@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <stdlib.h>
 #include <random>
-#include "Map/TiledMapRenderer.h"
+#include "Map/TiledMap.h"
 #include "Assets/Asset.h"
 #include "Gui/PoolWindow.h"
 #include "Gui/Toolbar.h"

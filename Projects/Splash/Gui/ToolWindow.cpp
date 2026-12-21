@@ -1,5 +1,5 @@
 #include "ToolWindow.h"
-#include "Map/TiledMapRenderer.h"
+#include "Map/TiledMap.h"
 #include <algorithm>
 
 namespace

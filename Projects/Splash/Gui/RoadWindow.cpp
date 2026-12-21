@@ -1,5 +1,5 @@
 #include "RoadWindow.h"
-#include "Map/TiledMapRenderer.h"
+#include "Map/TiledMap.h"
 
 namespace
 {
