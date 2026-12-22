@@ -190,7 +190,16 @@ public:
 	bool LoadFromFile(const std::string& sPath, std::string& sError);
 
 	void AddGuests(int nCount) { UpdateWalkMap(); m_Guests.Add(nCount); } //at random exits, if there are any
-	void SetGuestArrivalRate(float fPerSecond) { m_Guests.SetArrivalRate(fPerSecond); } //new guests come at the exits
+	//How many new guests come. The level says how many people could come in a second, a part of them does: more to a park with much to offer,
+	//in warm weather, and with a good rating
+	void SetGuestRate(double fPerSecond) { m_fGuestRate = fPerSecond; }
+	double GetArrivalRate() const; //in a second, now
+	double GetAppeal() const; //what the park offers: its open pools, sunbathing areas and services. More of the same adds less
+	double GetPoolRating(const CPool& Pool) const { return GetPoolSizeRating(Pool) + GetPoolSceneryRating(Pool); } //of the pool alone, without the others
+	double GetPoolSizeRating(const CPool& Pool) const;
+	double GetPoolSceneryRating(const CPool& Pool) const; //the part of its surroundings, negative if they are ugly
+	double GetScenery(IntVec vPos) const; //of the objects on the tile
+	double GetSceneryAround(IntVec vPos, int nDistance) const; //the sum in a square around the tile
 	//How fast the game goes: the guests and the pools. The camera and the tools don't change
 	void ChangeGameSpeed(int nSteps); //+1: the next faster speed, -1: the next slower. The slowest is paused
 	double GetGameSpeed() const;
@@ -503,6 +512,9 @@ private:
 	CWalkMap m_WalkMap;
 	CGuests m_Guests; //after m_WalkMap, m_Park and m_Renderer, it uses them
 	CStaff m_Staff; //the same
+	double m_fGuestRate = 0;
+	double CountPoolScenery(const CPool& Pool) const;
+	double m_fSunAppeal = 0; //the sum of the sunbathing tiles, counted in UpdateDestinations
 	int m_nSunDestination = -1; //in the walk map
 	int m_nGameSpeed = 3; //an index into the speeds, 0 is paused
 	int m_nWalkView = 0; //0: off, 1: regions, 2+: the field of a destination

@@ -21,6 +21,10 @@ enum class EPoolState
 class CPool
 {
 public:
+	//Pools with a different kind of water are different attractions
+	enum EKind { Kind_Cool, Kind_Warm, Kind_Hot, Kind_Count };
+	static EKind GetKind(double fTemperature) { return fTemperature < 30 ? Kind_Cool : fTemperature < 35 ? Kind_Warm : Kind_Hot; }
+
 	CPool(int nID, uint8_t nPoolType);
 
 	int GetID() const { return m_nID; }
@@ -68,6 +72,7 @@ public:
 	int m_nShownDirt = 0; //in percent
 	bool m_bShownOpen = false; //can the guests swim in it?
 	int m_nDestination = -1; //in the walk map, -1: not made yet
+	double m_fScenery = 0; //of the tiles around it on average, updated by the map in every frame
 private:
 	int m_nID;
 	uint8_t m_nPoolType;

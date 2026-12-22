@@ -95,6 +95,7 @@ public:
 	bool IsChanged() const { return m_bChanged; }
 	void Update(); //makes the changed chunks again, then the portals, the exits and the fields
 
+	const CTiledMap& GetMap() const { return m_Map; }
 	IntVec GetSize() const { return m_vSize; }
 	const SWalkSurface* FindSurface(IntVec vPos, int nLevel) const; //nullptr: none (or not on the map)
 	int GetSurfaceIndex(IntVec vPos, int nLevel) const; //in the whole walk map, -1: none

@@ -3,6 +3,7 @@
 		"$type": "CPoolAsset",
 		"buildprice": 20,
 		"destroyprice": 5,
+		"appeal": 1,
 		"clearance": 24,
 		"floordepths": [16, 24],
 		"waterdepth": 6,

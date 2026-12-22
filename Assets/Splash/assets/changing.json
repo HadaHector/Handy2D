@@ -22,6 +22,7 @@
 			"type": "changing",
 			"name": "Changing room",
 			"price": 100,
+			"appeal": 5,
 			"capacity": 8,
 			"usetime": 7,
 			"inside": true

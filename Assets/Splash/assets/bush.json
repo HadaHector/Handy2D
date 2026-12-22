@@ -1,8 +1,9 @@
 {
 	"bush": {
 		"$type": "CAsset",
-		"buildprice": 4,
-		"destroyprice": 1,
+		"buildprice": 20,
+		"destroyprice": 4,
+		"scenery": 1,
 		"spritedata": "lol",
 		"spriteheight": 20,
 		"spriteslot":"smallobject",

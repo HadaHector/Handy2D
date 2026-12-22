@@ -23,6 +23,7 @@
 			"name": "Drink stand",
 			"price": 300,
 			"cost": 100,
+			"appeal": 8,
 			"capacity": 4,
 			"usetime": 4,
 			"inside": false

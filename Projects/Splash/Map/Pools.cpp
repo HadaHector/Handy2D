@@ -224,6 +224,7 @@ void CTiledMap::UpdatePoolWater()
 	{
 		const CPoolAsset* pAsset = GetPoolAsset(*pPool);
 		if (!pAsset) continue;
+		pPool->m_fScenery = CountPoolScenery(*pPool);
 
 		if (pPool->GetState() == EPoolState::Draining || (pPool->GetState() == EPoolState::Filling && GetPoolProblem(*pPool) == EPoolProblem::None))
 		{

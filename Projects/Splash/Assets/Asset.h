@@ -28,6 +28,7 @@ public:
 	void DefineSchema( CIOSchema& Schema );
 	int GetBuildPrice() const { return m_nBuildPrice; }
 	int GetDestroyPrice() const { return m_nDestroyPrice; }
+	double GetScenery() const { return m_fScenery; }
 	STileSpriteData::ETileSpriteSlot GetSpriteSlot() const { return m_eSpriteSlot; }
 	const SSpriteData& GetSpriteData() const { return m_SpriteData; }
 	const std::vector<SBox>& GetBoxes() const { return m_aBoxes; }
@@ -47,6 +48,7 @@ public:
 	bool IsFacility() const { return m_Facility.m_eType != EFacilityType::None; }
 private:
 	int m_nBuildPrice = 0, m_nDestroyPrice = 0;
+	double m_fScenery = 0; //how much prettier it makes the place around it, negative: it is ugly
 
 	SSpriteData m_SpriteData;
 	STileSpriteData::ETileSpriteSlot m_eSpriteSlot = STileSpriteData::Object;

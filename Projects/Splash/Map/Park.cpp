@@ -15,6 +15,11 @@ namespace
 	const double g_fWaterPrice = 10; //cents for one unit of water, filling a tile of the pools costs about a dollar
 	const double g_fHeatPrice = 0.5; //cents for warming one unit of water by one degree
 
+	const double g_fReviewWeight = 0.01; //of one guest in the rating, it mostly comes from the last 100 or so
+	const double g_fWorstRating = 0.2, g_fBestRating = 0.9; //between these the rating changes how many guests come
+	const double g_fLeastPopularity = 0.1;
+	const double g_fColdDay = 8, g_fHotDay = 26; //in Celsius: nobody goes out for a swim, and everybody does
+
 	ELedgerItem GetLedgerItem(EFacilityType eType)
 	{
 		switch (eType)
@@ -148,6 +153,22 @@ void CPark::Pay(SFacility& Facility, int nPrice)
 void CPark::BuyWater(double fAmount)
 {
 	m_fWaterBill += fAmount * g_fWaterPrice;
+}
+
+void CPark::AddReview(double fMood)
+{
+	SetRating(m_fRating + (fMood - m_fRating) * g_fReviewWeight);
+}
+
+double CPark::GetPopularity() const
+{
+	const double fPart = (std::min)((std::max)((m_fRating - g_fWorstRating) / (g_fBestRating - g_fWorstRating), 0.0), 1.0);
+	return g_fLeastPopularity + (1 - g_fLeastPopularity) * fPart;
+}
+
+double CPark::GetWeatherAppeal() const
+{
+	return (std::min)((std::max)((m_Calendar.GetOutsideTemperature() - g_fColdDay) / (g_fHotDay - g_fColdDay), 0.0), 1.0);
 }
 
 void CPark::PayWages(int nMonthly, double fSeconds)

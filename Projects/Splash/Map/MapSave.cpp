@@ -197,6 +197,7 @@ namespace
 	struct SSavedMonth
 	{
 		std::string m_sEntrance, m_sChanging, m_sToilet, m_sFood, m_sDrink, m_sFoodSupplies, m_sDrinkSupplies, m_sWater, m_sHeating, m_sFilters, m_sWages, m_sBuilding;
+		int m_nGuests = 0;
 
 		void DefineSchema(CIOSchema& Schema)
 		{
@@ -212,6 +213,7 @@ namespace
 			IO_MEMBER(m_sFilters, "filters");
 			IO_MEMBER(m_sWages, "wages");
 			IO_MEMBER(m_sBuilding, "building");
+			IO_MEMBER(m_nGuests, "guests");
 		}
 	};
 
@@ -244,6 +246,8 @@ namespace
 		std::vector<SSavedWorker> m_aStaff;
 		std::string m_sMoney; //in cents
 		int m_nEntranceFee = 1000;
+		double m_fRating = 0.5;
+		double m_fGuestRate = 1;
 		int m_nFirstMonth = 3, m_nLastMonth = 10; //the season, 1: January
 		std::vector<SSavedMonth> m_aLedger; //every month since the start, the last one is the current one
 		double m_fMonthTime = 0; //seconds since the start of the current month
@@ -276,6 +280,8 @@ namespace
 			IO_MEMBER(m_aStaff, "staff");
 			IO_MEMBER(m_sMoney, "money");
 			IO_MEMBER(m_nEntranceFee, "entrancefee");
+			IO_MEMBER(m_fRating, "rating");
+			IO_MEMBER(m_fGuestRate, "guestrate");
 			IO_MEMBER(m_nFirstMonth, "firstmonth");
 			IO_MEMBER(m_nLastMonth, "lastmonth");
 			IO_MEMBER(m_aLedger, "ledger");
@@ -509,6 +515,8 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 		Save.m_aStaff.push_back(Saved);
 	}
 	Save.m_nEntranceFee = m_Park.GetEntranceFee();
+	Save.m_fRating = m_Park.GetRating();
+	Save.m_fGuestRate = m_fGuestRate;
 	Save.m_sMoney = std::to_string(m_Park.GetMoney());
 	Save.m_nFirstMonth = m_Park.GetCalendar().GetFirstMonth();
 	Save.m_nLastMonth = m_Park.GetCalendar().GetLastMonth();
@@ -536,6 +544,7 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 		Saved.m_sFilters = std::to_string(Month.m_aAmounts[Ledger_Filters]);
 		Saved.m_sWages = std::to_string(Month.m_aAmounts[Ledger_Wages]);
 		Saved.m_sBuilding = std::to_string(Month.m_aAmounts[Ledger_Building]);
+		Saved.m_nGuests = Month.m_nGuests;
 		Save.m_aLedger.push_back(Saved);
 	}
 
@@ -720,6 +729,8 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		m_Staff.Restore(Worker);
 	}
 	m_Park.SetEntranceFee(Save.m_nEntranceFee);
+	m_Park.SetRating(Save.m_fRating);
+	m_fGuestRate = (std::max)(0.0, Save.m_fGuestRate);
 	m_Park.SetMoney(std::strtoll(Save.m_sMoney.c_str(), nullptr, 10));
 	m_Park.SetSeason(Save.m_nFirstMonth, Save.m_nLastMonth);
 	std::vector<SLedgerMonth> aLedger;
@@ -738,6 +749,7 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		Month.m_aAmounts[Ledger_Filters] = std::strtoll(Saved.m_sFilters.c_str(), nullptr, 10);
 		Month.m_aAmounts[Ledger_Wages] = std::strtoll(Saved.m_sWages.c_str(), nullptr, 10);
 		Month.m_aAmounts[Ledger_Building] = std::strtoll(Saved.m_sBuilding.c_str(), nullptr, 10);
+		Month.m_nGuests = Saved.m_nGuests;
 		aLedger.push_back(Month);
 	}
 	m_Park.SetLedger(aLedger, Save.m_fMonthTime);

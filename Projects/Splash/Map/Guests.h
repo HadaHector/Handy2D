@@ -106,9 +106,11 @@ enum EGuestThought : uint8_t
 	GuestThought_TooFull,
 	GuestThought_NoMoney,
 	GuestThought_GoodSwim,
+	GuestThought_SamePools,
 	GuestThought_GoodSun,
 	GuestThought_GoodFood,
-	GuestThought_GoodDrink
+	GuestThought_GoodDrink,
+	GuestThought_Pretty
 };
 
 //What a window shows of a guest
@@ -138,6 +140,8 @@ public:
 	size_t GetCount() const { return m_List.GetCount(); }
 	void SetArrivalRate(float fPerSecond) { m_fArrivalRate = fPerSecond; } //new guests come at the exits
 	bool GetInfo(uint32_t nID, SGuestInfo& Info) const; //false: it is not in the park (any more)
+	int CountInPark() const; //the ones that paid at the entrance
+	std::vector<std::pair<int, std::string>> CountThoughts() const; //of the ones in the park, the most common is the first
 	std::vector<int> CountSwimmers() const; //in the pools, by the index of their destination
 	void SendHome(uint32_t nID); //it goes to the nearest exit now
 	void OnWalkMapChanged(); //the ones whose road is gone go to an other one, the ones whose next tile is gone choose again
@@ -166,6 +170,8 @@ private:
 
 	bool PickTarget(size_t nGuest); //false: it left the map
 	void LookAtPools(size_t nGuest); //it can notice a dirty one while it walks by
+	void LookAround(size_t nGuest); //it can notice that the place is pretty
+	bool ArePoolsSame() const; //there are more open pools, all with the same kind of water
 	void Step(size_t nGuest, int nEdge); //to the next tile over this edge
 	void CountCrowd(); //m_aSurfaceCrowd, and the guests by tiles
 	void Separate(float fFrame); //pushes the ones that are too close apart

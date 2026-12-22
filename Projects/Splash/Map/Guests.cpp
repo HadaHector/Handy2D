@@ -1,7 +1,9 @@
 #include "Guests.h"
 #include "TiledMap.h"
 #include "Park.h"
+#include <algorithm>
 #include <climits>
+#include <map>
 
 namespace
 {
@@ -28,6 +30,10 @@ namespace
 	const uint16_t g_nFar = 0xFFFF;
 	const int g_nNoticeDistance = 2; //it can notice a dirty pool from this many tiles from its edge
 	const float g_fNoticeChance = 0.04f; //on each tile
+	const int g_nPrettyDistance = 2; //it sees the plants this near
+	const double g_fPrettyScenery = 6; //two trees or six bushes there are pretty
+	const float g_fPrettyChance = 0.05f; //on each tile
+	const float g_fSamePoolsChance = 0.15f; //to say that after a swim
 
 	//the places to lie on a tile
 	const Vec g_aSunSpots[4] = { { 0.28f,0.28f },{ 0.72f,0.72f },{ 0.72f,0.28f },{ 0.28f,0.72f } };
@@ -52,9 +58,11 @@ namespace
 		case GuestThought_TooFull: return "I waited too long here";
 		case GuestThought_NoMoney: return "I'm out of money";
 		case GuestThought_GoodSwim: return "That was a good swim";
+		case GuestThought_SamePools: return "All the pools here are the same";
 		case GuestThought_GoodSun: return "The sun is lovely";
 		case GuestThought_GoodFood: return "That was tasty";
 		case GuestThought_GoodDrink: return "I really needed that drink";
+		case GuestThought_Pretty: return "It's pretty here";
 		}
 		return "";
 	}
@@ -467,6 +475,7 @@ void CGuests::FinishFacility(size_t nGuest)
 		{
 		case EFacilityType::Entrance:
 			m_List.m_aEntered[nGuest] = 1;
+			m_Park.AddVisitor();
 			break;
 		case EFacilityType::ChangingRoom:
 			m_List.m_aSwimwear[nGuest] = m_List.m_aGoal[nGuest] == GuestGoal_ChangeToSwim ? 1 : 0;
@@ -632,6 +641,28 @@ void CGuests::Add(int nCount)
 	}
 }
 
+void CGuests::LookAround(size_t nGuest)
+{
+	//not while it has a problem, or thinks about it already
+	const uint8_t nThought = m_List.m_aThought[nGuest];
+	if (!m_List.m_aEntered[nGuest] || nThought == GuestThought_Pretty || (nThought != GuestThought_None && nThought < GuestThought_GoodSwim)) return;
+	if (Random(0, 1) >= g_fPrettyChance) return;
+	if (m_WalkMap.GetMap().GetSceneryAround(GetTile(m_List.m_aPos[nGuest]), g_nPrettyDistance) >= g_fPrettyScenery) Think(nGuest, GuestThought_Pretty, 0.04f);
+}
+
+bool CGuests::ArePoolsSame() const
+{
+	int nPools = 0;
+	CPool::EKind eKind = CPool::Kind_Cool;
+	for (const SDestination& Pool : m_WalkMap.GetDestinations())
+	{
+		if (Pool.m_eType != EDestinationType::Pool || Pool.m_aPlaces.empty()) continue; //no places: it isn't open
+		if (nPools++ == 0) eKind = CPool::GetKind(Pool.m_fTemperature);
+		else if (CPool::GetKind(Pool.m_fTemperature) != eKind) return false;
+	}
+	return nPools > 1;
+}
+
 void CGuests::LookAtPools(size_t nGuest)
 {
 	//it is already thinking about it
@@ -690,7 +721,7 @@ bool CGuests::PickTarget(size_t nGuest)
 		m_List.m_aSwamLast[nGuest] = 1;
 		if (m_List.m_aPlans[nGuest] > 0) --m_List.m_aPlans[nGuest];
 		if (bTooDirty) Think(nGuest, GuestThought_TooDirty, -0.1f);
-		else Think(nGuest, GuestThought_GoodSwim, 0.08f);
+		else Think(nGuest, ArePoolsSame() && Random(0, 1) < g_fSamePoolsChance ? GuestThought_SamePools : GuestThought_GoodSwim, 0.08f); //it was still good
 		PickGoal(nGuest);
 		return true;
 	}
@@ -700,7 +731,11 @@ bool CGuests::PickTarget(size_t nGuest)
 		return true;
 	}
 
-	if (!pSurface->m_bWater) LookAtPools(nGuest);
+	if (!pSurface->m_bWater)
+	{
+		LookAtPools(nGuest);
+		LookAround(nGuest);
+	}
 	const int nDestination = m_List.m_aDestination[nGuest];
 	const uint16_t nHere = GetDistance(nGuest, nDestination);
 	m_List.m_aState[nGuest] = GuestState_Stopped; //unless it goes on below
@@ -1018,7 +1053,11 @@ void CGuests::Update(float fFrame)
 	}
 
 	//from the back, so the ones moved to their places are not on the list any more
-	for (auto it = aLeaving.rbegin(); it != aLeaving.rend(); ++it) m_List.Remove(*it);
+	for (auto it = aLeaving.rbegin(); it != aLeaving.rend(); ++it)
+	{
+		if (m_List.m_aEntered[*it]) m_Park.AddReview(m_List.m_aMood[*it]);
+		m_List.Remove(*it);
+	}
 	if (!aLeaving.empty()) CountCrowd(); //the buckets have the old indices
 	else CountFacilities();
 
@@ -1130,6 +1169,24 @@ int CGuests::FindGuest(uint32_t nID) const
 		if (m_List.m_aID[i] == nID) return (int)i;
 	}
 	return -1;
+}
+
+int CGuests::CountInPark() const
+{
+	return (int)std::count(m_List.m_aEntered.begin(), m_List.m_aEntered.end(), (uint8_t)1);
+}
+
+std::vector<std::pair<int, std::string>> CGuests::CountThoughts() const
+{
+	std::map<uint8_t, int> mCounts;
+	for (size_t i = 0; i < m_List.GetCount(); ++i)
+	{
+		if (m_List.m_aEntered[i] && m_List.m_aThought[i] != GuestThought_None) ++mCounts[m_List.m_aThought[i]];
+	}
+	std::vector<std::pair<int, std::string>> aThoughts;
+	for (const auto& Item : mCounts) aThoughts.push_back({ Item.second, GetThoughtText(Item.first) });
+	std::stable_sort(aThoughts.begin(), aThoughts.end(), [](const std::pair<int, std::string>& A, const std::pair<int, std::string>& B) { return A.first > B.first; });
+	return aThoughts;
 }
 
 bool CGuests::GetInfo(uint32_t nID, SGuestInfo& Info) const

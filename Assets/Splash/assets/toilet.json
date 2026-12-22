@@ -22,6 +22,7 @@
 			"type": "toilet",
 			"name": "Toilet",
 			"price": 50,
+			"appeal": 5,
 			"capacity": 4,
 			"usetime": 6,
 			"inside": true

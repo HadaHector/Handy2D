@@ -144,6 +144,7 @@
     <ClCompile Include="Gui\GuiWindow.cpp" />
     <ClCompile Include="Gui\MoneyWindow.cpp" />
     <ClCompile Include="Gui\StaffWindow.cpp" />
+    <ClCompile Include="Gui\ParkWindow.cpp" />
     <ClCompile Include="Gui\PipeWindow.cpp" />
     <ClCompile Include="Gui\PoolWindow.cpp" />
     <ClCompile Include="Gui\RoadWindow.cpp" />
@@ -195,6 +196,7 @@
     <ClInclude Include="Gui\GuiWindow.h" />
     <ClInclude Include="Gui\MoneyWindow.h" />
     <ClInclude Include="Gui\StaffWindow.h" />
+    <ClInclude Include="Gui\ParkWindow.h" />
     <ClInclude Include="Gui\PipeWindow.h" />
     <ClInclude Include="Gui\PoolWindow.h" />
     <ClInclude Include="Gui\RoadWindow.h" />

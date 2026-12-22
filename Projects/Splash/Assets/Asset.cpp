@@ -8,6 +8,7 @@ void CAsset::DefineSchema(CIOSchema& Schema)
 {
 	IO_MEMBER(m_nBuildPrice, "buildprice");
 	IO_MEMBER(m_nDestroyPrice, "destroyprice");
+	IO_MEMBER(m_fScenery, "scenery");
 	IO_MEMBER(m_SpriteData.m_sData, "spritedata");
 	IO_MEMBER(m_SpriteData.m_nHeight, "spriteheight");
 	IO_MEMBER(m_SpriteData.m_aSprites, "sprites");

@@ -15,6 +15,7 @@ public:
 	int GetBuildPrice() const { return m_nBuildPrice; }
 	int GetDestroyPrice() const { return m_nDestroyPrice; }
 	int GetClearance() const { return m_nClearance; }
+	double GetAppeal() const { return m_fAppeal; }
 	int GetFloorDepth(int nDepth) const; //how far the floor is below the rim, in pixels. nDepth: 0 is the first one in the list
 	int GetWaterDepth() const { return m_nWaterDepth; }
 	int GetWaterSpacing() const { return m_nWaterSpacing; }
@@ -27,6 +28,7 @@ public:
 	const std::vector<Sprite>& GetCaustics() const { return m_aCaustics; }
 private:
 	int m_nBuildPrice = 0, m_nDestroyPrice = 0;
+	double m_fAppeal = 0; //of a tile with water in it, what it adds to the appeal of the park
 	int m_nClearance = 0; //the free space above it in pixels, for the swimmers
 	//The depths this pool can have, in pixels below the rim, at most 32.
 	//The pattern of the walls meets at the steps if the differences are multiples of its height.

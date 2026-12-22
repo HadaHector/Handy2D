@@ -3,6 +3,7 @@
 #include "TerrainWindow.h"
 #include "MoneyWindow.h"
 #include "StaffWindow.h"
+#include "ParkWindow.h"
 #include "PipeWindow.h"
 #include "Map/TiledMap.h"
 #include "Assets/Asset.h"
@@ -102,9 +103,13 @@ PToolbar CToolbar::Create(CTiledMap* pMap)
 	pToolbar->m_pDate = pToolbar->AddLabel(88);
 
 	pToolbar->AddSeparator();
-	pToolbar->m_pMoneyWindow = CMoneyWindow::Create(pMap);
-	pToolbar->m_pMoneyWindow->SetPosition({ pToolbar->m_nNextX, g_nButtonSize + 2 * g_nMargin + 4 }); //below its button
 	CToolbar* pThis = pToolbar.get(); //only a plain pointer: a shared one would keep the toolbar alive forever
+	pToolbar->m_pParkWindow = CParkWindow::Create(pMap);
+	pToolbar->m_pParkWindow->SetPosition({ pToolbar->m_nNextX, g_nButtonSize + 2 * g_nMargin + 4 }); //below its button
+	pToolbar->m_pRating = pToolbar->AddButton("", [pThis]() { pThis->ToggleWindow(pThis->m_pParkWindow); }, 84);
+
+	pToolbar->m_pMoneyWindow = CMoneyWindow::Create(pMap);
+	pToolbar->m_pMoneyWindow->SetPosition({ pToolbar->m_nNextX, g_nButtonSize + 2 * g_nMargin + 4 });
 	pToolbar->m_pMoney = pToolbar->AddButton("", [pThis]() { pThis->ToggleWindow(pThis->m_pMoneyWindow); }, 88);
 
 	pToolbar->m_pStaffWindow = CStaffWindow::Create(pMap);
@@ -216,6 +221,13 @@ void CToolbar::Render()
 		m_nShownMoney = m_pMap->GetPark().GetMoney();
 		m_pMoney->SetText(FormatMoney(m_nShownMoney), "tahoma.ttf", 12, { 30,50,55,255 });
 	}
+	const int nRating = m_pMap ? (int)(m_pMap->GetPark().GetRating() * 100 + 0.5) : 0;
+	if (m_pRating && nRating != m_nShownRating)
+	{
+		m_nShownRating = nRating;
+		m_pRating->SetText("Rating " + std::to_string(nRating) + "%", "tahoma.ttf", 12, { 30,50,55,255 });
+	}
+	if (m_pParkWindow) m_pRating->SetSelected(m_pParkWindow->IsOpen());
 	if (m_pMoneyWindow) m_pMoney->SetSelected(m_pMoneyWindow->IsOpen());
 	if (m_pStaffWindow) m_pStaff->SetSelected(m_pStaffWindow->IsOpen());
 	if (m_pDate && m_pMap && m_pMap->GetPark().GetCalendar().GetDate() != m_sShownDate)

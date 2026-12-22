@@ -32,6 +32,9 @@ private:
 	PGuiButton m_pEditor; //switches the editor mode
 	PGuiText m_pDate;
 	std::string m_sShownDate;
+	PGuiButton m_pRating; //of the park, in percent. Opens the park window
+	PGuiWindow m_pParkWindow;
+	int m_nShownRating = -1;
 	PGuiButton m_pMoney; //of the park, opens the ledger
 	long long m_nShownMoney = -1;
 	PGuiWindow m_pMoneyWindow;

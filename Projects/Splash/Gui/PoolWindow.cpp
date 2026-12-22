@@ -73,7 +73,7 @@ void CPoolWindow::InitOverview(const PGuiElement& pPage)
 	PGuiFrame pFrame = PNEW(CGuiFrame);
 	pFrame->SetImage("resources/gui/progress_back.png", 3);
 	pFrame->SetPosition({ 8,8 });
-	pFrame->SetSize({ g_vPageSize.x - 16,152 });
+	pFrame->SetSize({ g_vPageSize.x - 16,134 });
 	pPage->AddChild(pFrame);
 
 	m_pPreview = std::make_shared<CGuiMapPreview>(m_pMap);
@@ -81,8 +81,10 @@ void CPoolWindow::InitOverview(const PGuiElement& pPage)
 	m_pPreview->SetSize(pFrame->GetSize() - IntVec(4, 4));
 	pFrame->AddChild(m_pPreview);
 
-	m_pState = AddText(pPage, { 10,164 }, { 120,16 }, EHA_Left);
-	m_pTiles = AddText(pPage, { 142,164 }, { 100,16 }, EHA_Right);
+	m_pState = AddText(pPage, { 10,146 }, { 120,16 }, EHA_Left);
+	m_pTiles = AddText(pPage, { 142,146 }, { 100,16 }, EHA_Right);
+	m_pRating = AddText(pPage, { 10,164 }, { 120,16 }, EHA_Left);
+	m_pScenery = AddText(pPage, { 142,164 }, { 100,16 }, EHA_Right);
 
 	m_pFillButton = PNEW(CGuiButton);
 	m_pFillButton->SetImage("resources/gui/button.png", 3);
@@ -187,6 +189,9 @@ void CPoolWindow::Render()
 		const CCalendar& Calendar = m_pMap->GetPark().GetCalendar();
 		m_pWeather->SetText("Outside " + GetDegrees(Calendar.GetOutsideTemperature()) + ", tap water " + GetDegrees(Calendar.GetTapTemperature()));
 		m_pTiles->SetText(std::to_string(pPool->GetTiles().size()) + " tiles");
+		m_pRating->SetText("Rating " + std::to_string((int)std::floor(m_pMap->GetPoolRating(*pPool) + 0.5)));
+		const int nScenery = (int)std::floor(m_pMap->GetPoolSceneryRating(*pPool) + 0.5);
+		m_pScenery->SetText("Scenery " + std::string(nScenery > 0 ? "+" : "") + std::to_string(nScenery));
 
 		const EPoolProblem eProblem = m_pMap->GetPoolProblem(*pPool);
 		m_pProblem->SetText(eProblem == EPoolProblem::NoPump ? "No pump next to it" : eProblem == EPoolProblem::Broken ? "The pump is broken" : eProblem == EPoolProblem::NoWater ? "The pump gets no water" : "");

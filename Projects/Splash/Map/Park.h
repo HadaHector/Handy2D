@@ -2,6 +2,7 @@
 #include "Handy2D.h"
 #include "Assets/Facility.h"
 #include "Calendar.h"
+#include <algorithm>
 #include <map>
 #include <random>
 
@@ -61,10 +62,11 @@ enum ELedgerItem
 	Ledger_Count
 };
 
-//The money of one month, in cents. What the park pays is negative
+//One month: the money in cents, what the park pays is negative, and the guests
 struct SLedgerMonth
 {
 	long long m_aAmounts[Ledger_Count] = {};
+	int m_nGuests = 0; //that came in
 
 	long long GetTotal() const;
 };
@@ -109,6 +111,15 @@ public:
 	double GetBills() const { return m_fWaterBill + m_fHeatingBill + m_fFilterBill + m_fWageBill; } //all of these together
 	void Spend(ELedgerItem eItem, long long nCents);
 
+	//What people say about the park, from 0 to 1. It follows the mood of the guests when they go home
+	double GetRating() const { return m_fRating; }
+	void SetRating(double fRating) { m_fRating = (std::min)((std::max)(fRating, 0.0), 1.0); }
+	void AddVisitor() { ++m_aLedger.back().m_nGuests; } //a guest came in
+	void AddReview(double fMood); //a guest that was inside went home
+	double GetPopularity() const; //this part of the possible guests comes, from the rating. Never 0, so a bad park can get better
+
+	double GetWeatherAppeal() const; //the same part from the temperature outside
+
 	long long GetMoney() const { return m_nMoney; } //in cents
 	void SetMoney(long long nMoney) { m_nMoney = nMoney; } //doesn't get into the ledger
 
@@ -125,6 +136,7 @@ private:
 	long long m_nMoney = 0;
 	double m_fWaterBill = 0, m_fHeatingBill = 0, m_fFilterBill = 0, m_fWageBill = 0; //in cents, not paid yet
 	int m_nEntranceFee = 1000;
+	double m_fRating = 0.5; //nobody knows a new park
 	CCalendar m_Calendar;
 	std::vector<SLedgerMonth> m_aLedger = std::vector<SLedgerMonth>(1);
 	int m_nLastID = 0;

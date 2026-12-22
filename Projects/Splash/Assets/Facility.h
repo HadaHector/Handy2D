@@ -30,6 +30,7 @@ struct SFacilityInfo
 	std::string m_sName;
 	int m_nPrice = 0; //in cents. A new one starts with this price, and the guests find this one fair
 	int m_nCost = 0; //in cents, the park pays this for the supplies of every guest
+	double m_fAppeal = 0; //what it adds to the appeal of the park, more appeal brings more guests
 	int m_nCapacity = 1; //how many guests can use it at the same time
 	double m_fUseTime = 1; //seconds
 	bool m_bInside = false; //the guests go inside, they aren't visible while they use it
@@ -40,6 +41,7 @@ struct SFacilityInfo
 		IO_MEMBER(m_sName, "name");
 		IO_MEMBER(m_nPrice, "price");
 		IO_MEMBER(m_nCost, "cost");
+		IO_MEMBER(m_fAppeal, "appeal");
 		IO_MEMBER(m_nCapacity, "capacity");
 		IO_MEMBER(m_fUseTime, "usetime");
 		IO_MEMBER(m_bInside, "inside");

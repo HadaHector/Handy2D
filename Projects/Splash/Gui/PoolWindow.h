@@ -30,6 +30,8 @@ private:
 	PGuiMapPreview m_pPreview;
 	PGuiText m_pState;
 	PGuiText m_pTiles;
+	PGuiText m_pRating;
+	PGuiText m_pScenery;
 	PGuiText m_pProblem;
 	PGuiText m_pTemperature;
 	PGuiText m_pTarget;

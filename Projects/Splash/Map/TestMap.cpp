@@ -32,7 +32,7 @@ void CTiledMap::InitTestMap()
 	m_SelectorType.SetName("selector");
 	m_ParkFence.SetName("parkfence");
 	m_PipeType.SetName("pipe");
-	m_Park.SetSeason(3, 10); //March to October
+	m_Park.SetSeason(5, 9); //May to September
 	m_Park.SetMoney(500000); //$5000 to start with
 	SetEditing(true); //until everything is there
 
@@ -318,5 +318,5 @@ void CTiledMap::InitTestMap()
 	SetEditing(false);
 
 	m_Renderer.LookAt({ { 25,22 } }, nGround);
-	SetGuestArrivalRate(0.5f);
+	SetGuestRate(1);
 }

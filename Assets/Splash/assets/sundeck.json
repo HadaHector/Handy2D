@@ -3,6 +3,7 @@
 		"$type": "CRoadAsset",
 		"buildprice": 8,
 		"destroyprice": 1,
+		"appeal": 0.3,
 		"clearance": 32,
 		"flat": {
 			"closed": {

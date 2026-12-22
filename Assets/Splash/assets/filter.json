@@ -3,6 +3,7 @@
 		"$type": "CAsset",
 		"buildprice": 400,
 		"destroyprice": 40,
+		"scenery": -3,
 		"spriteheight": 40,
 		"spriteslot": "object",
 		"sprites": [

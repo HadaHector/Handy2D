@@ -4,7 +4,9 @@
 #include <cassert>
 #include <climits>
 #include <cmath>
+#include <functional>
 #include <random>
+#include <set>
 #include "SplashGame.h"
 #include "Assets/Asset.h"
 #include "Assets/TileAsset.h"
@@ -19,6 +21,15 @@
 namespace
 {
 	const double g_aGameSpeeds[] = { 0, 0.25, 0.5, 1, 2, 4, 8 }; //0: paused
+	//The appeal of the park
+	const double g_fBestSizeRating = 100, g_fHalfPoolSize = 60; //the rating of a pool from its size gets near to the best one, it is the half of it at this many tiles
+	const int g_nSceneryDistance = 3; //the things this near to a pool are its surroundings, in tiles
+	const double g_fBestScenery = 0.35; //the prettiest surroundings add this part of the rating from the size, the ugliest take it away
+	const double g_fHalfScenery = 0.2; //the scenery on a tile on average that is worth half of the best, a tree is 3
+	const double g_fNextPool = 0.5; //a pool counts this much compared to the one before it, if they have the same kind of water
+	const double g_fNextService = 0.1; //the ones after the first of the same type
+	const double g_fBestSunAppeal = 60; //all the sunbathing areas together get near to this
+	const double g_fHalfAppeal = 110; //a park with this appeal gets half of the possible guests. More is always better, but less and less
 	const int g_nGameSpeeds = sizeof(g_aGameSpeeds) / sizeof(g_aGameSpeeds[0]);
 }
 
@@ -145,6 +156,7 @@ void CTiledMap::Update()
 {
 	UpdateWalkMap();
 	m_Park.Update(GetGameFrame());
+	m_Guests.SetArrivalRate((float)GetArrivalRate());
 	m_Guests.Update((float)GetGameFrame());
 	m_Staff.Update((float)GetGameFrame());
 	UpdateMachines();
@@ -483,6 +495,115 @@ void CTiledMap::SetEditing(bool bEditing)
 	SetInteractionMode(EInteraction_Select); //the tool can be one that isn't there in the other mode
 }
 
+double CTiledMap::GetPoolSizeRating(const CPool& Pool) const
+{
+	const CPoolAsset* pAsset = GetPoolAsset(Pool);
+	const double fSize = pAsset ? Pool.GetTiles().size() * pAsset->GetAppeal() : 0;
+	return g_fBestSizeRating * fSize / (fSize + g_fHalfPoolSize);
+}
+
+double CTiledMap::GetPoolSceneryRating(const CPool& Pool) const
+{
+	//it can't save a bad pool, so it is only a part of the other rating
+	const double fScenery = Pool.m_fScenery;
+	const double fPart = fScenery >= 0 ? fScenery / (fScenery + g_fHalfScenery) : (std::max)(fScenery / g_fHalfScenery, -1.0);
+	return GetPoolSizeRating(Pool) * g_fBestScenery * fPart;
+}
+
+double CTiledMap::GetScenery(IntVec vPos) const
+{
+	if (vPos.x < 0 || vPos.x >= m_vSize.x || vPos.y < 0 || vPos.y >= m_vSize.y) return 0;
+	double fScenery = 0;
+	for (const SPlacedObject& Object : m_aObjects[vPos.y * m_vSize.x + vPos.x]) fScenery += Object.m_pAsset->GetScenery();
+	return fScenery;
+}
+
+double CTiledMap::GetSceneryAround(IntVec vPos, int nDistance) const
+{
+	double fScenery = 0;
+	for (int y = -nDistance; y <= nDistance; ++y)
+	{
+		for (int x = -nDistance; x <= nDistance; ++x) fScenery += GetScenery(vPos + IntVec(x, y));
+	}
+	return fScenery;
+}
+
+double CTiledMap::CountPoolScenery(const CPool& Pool) const
+{
+	if (Pool.GetTiles().empty()) return 0;
+	IntVec vMin = Pool.GetTiles()[0], vMax = vMin;
+	for (const IntVec& vTile : Pool.GetTiles())
+	{
+		vMin = { (std::min)(vMin.x, vTile.x), (std::min)(vMin.y, vTile.y) };
+		vMax = { (std::max)(vMax.x, vTile.x), (std::max)(vMax.y, vTile.y) };
+	}
+	vMin = vMin - IntVec(g_nSceneryDistance, g_nSceneryDistance);
+	const IntVec vSize = vMax - vMin + IntVec(g_nSceneryDistance + 1, g_nSceneryDistance + 1);
+
+	//the tiles that are near enough to any of its tiles, each only once. Its own tiles count too, a pump can be on an island
+	std::vector<uint8_t> aNear(vSize.x * vSize.y, 0);
+	for (const IntVec& vTile : Pool.GetTiles())
+	{
+		for (int y = -g_nSceneryDistance; y <= g_nSceneryDistance; ++y)
+		{
+			for (int x = -g_nSceneryDistance; x <= g_nSceneryDistance; ++x)
+			{
+				const IntVec vNear = vTile + IntVec(x, y) - vMin;
+				aNear[vNear.y * vSize.x + vNear.x] = 1;
+			}
+		}
+	}
+	double fScenery = 0;
+	int nTiles = -(int)Pool.GetTiles().size(); //only the ones around it
+	for (int y = 0; y < vSize.y; ++y)
+	{
+		for (int x = 0; x < vSize.x; ++x)
+		{
+			if (!aNear[y * vSize.x + x]) continue;
+			++nTiles;
+			fScenery += GetScenery(vMin + IntVec(x, y));
+		}
+	}
+	return nTiles > 0 ? fScenery / nTiles : 0;
+}
+
+double CTiledMap::GetAppeal() const
+{
+	//the best pool of each kind counts, the next ones less and less
+	std::vector<double> aRatings[CPool::Kind_Count];
+	for (const std::unique_ptr<CPool>& pPool : m_aPools)
+	{
+		if (pPool->GetState() == EPoolState::Filled) aRatings[CPool::GetKind(pPool->GetWater()->m_fTemperature)].push_back(GetPoolRating(*pPool));
+	}
+	double fAppeal = 0;
+	for (std::vector<double>& aKind : aRatings)
+	{
+		std::sort(aKind.begin(), aKind.end(), std::greater<double>());
+		double fPart = 1;
+		for (double fRating : aKind)
+		{
+			fAppeal += fRating * fPart;
+			fPart *= g_fNextPool;
+		}
+	}
+
+	//the first service of each type counts, the next ones only a little
+	std::set<const CAsset*> aServices;
+	for (const auto& Item : m_Park.GetFacilities())
+	{
+		const bool bFirst = aServices.insert(Item.second.m_pAsset).second;
+		fAppeal += Item.second.GetInfo().m_fAppeal * (bFirst ? 1 : g_fNextService);
+	}
+
+	return fAppeal + g_fBestSunAppeal * m_fSunAppeal / (m_fSunAppeal + g_fBestSunAppeal);
+}
+
+double CTiledMap::GetArrivalRate() const
+{
+	const double fAppeal = GetAppeal();
+	return m_fGuestRate * fAppeal / (fAppeal + g_fHalfAppeal) * m_Park.GetWeatherAppeal() * m_Park.GetPopularity();
+}
+
 void CTiledMap::UpdateWalkMap()
 {
 	if (!m_WalkMap.IsChanged()) return;
@@ -598,12 +719,15 @@ void CTiledMap::UpdateDestinations()
 
 	if (m_nSunDestination < 0) m_nSunDestination = m_WalkMap.AddDestination(EDestinationType::SunArea, 0, "the sunbathing area");
 	aPlaces.clear();
+	m_fSunAppeal = 0;
 	for (int y = 0; y < m_vSize.y; ++y)
 	{
 		for (int x = 0; x < m_vSize.x; ++x)
 		{
 			for (const SRoad& Road : GetRoads({ x,y }))
 			{
+				const CRoadAsset* pAsset = Road.m_nRoadType < m_aRoadTypes.size() ? m_aRoadTypes[Road.m_nRoadType].Get() : nullptr;
+				if (pAsset) m_fSunAppeal += pAsset->GetAppeal();
 				if (IsSunbathingRoad(Road)) aPlaces.push_back({ { x,y }, Road.m_nHeight });
 			}
 		}
