@@ -128,8 +128,7 @@ public:
 	//draws the sprite in the Ground slot, over the things at the same height
 	void AddSelector(IntVec vTile, SSpriteData Sprite);
 	void ClearSelector();
-	//The ghost shows what would be built: light grey and half transparent. The mouse doesn't hit it.
-	//All of its sprites have to be on the same tile
+	//The ghost shows what would be built: light grey and half transparent. The mouse doesn't hit it. It can be on more tiles
 	void AddGhost(IntVec vTile, STileSpriteData::ETileSpriteSlot eSlot, SSpriteData Sprite);
 	void ClearGhost();
 	void ClearGhostTextures(); //they are made when a ghost needs them, and kept until this is called
@@ -183,7 +182,7 @@ private:
 	};
 	std::vector<SSpriteBinding> m_aSpritesUnderCursor;
 	std::vector<IntVec> m_aSelectorTiles; //the tiles that have selector sprites
-	IntVec m_vGhostPos = { -1,-1 };
+	std::vector<IntVec> m_aGhostTiles; //the tiles with ghosts on them
 	std::map<size_t, std::string> m_mGhostTextures; //the names of the grey copies, by the hash of the original
 	IntVec m_vTileUnderCursor = { -1,-1 };
 	SSpriteHit m_SpriteUnderCursor;

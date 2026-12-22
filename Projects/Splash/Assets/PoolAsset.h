@@ -3,6 +3,25 @@
 #include "Data/DataStore.h"
 #include "Assets/ConnectedTiles.h"
 
+//A ladder or stairs. It is drawn between the planes of the water, so it is cut into layers.
+//The images are 64x64, placed like the rim, for the back right, front right, front left and back left edge of the tile
+struct SPoolPartAsset
+{
+	struct SLayer
+	{
+		void DefineSchema( CIOSchema& Schema );
+
+		int m_nDepth = 0; //how far its lowest pixels are below the rim, in pixels
+		std::vector<std::shared_ptr<CImageSprite>> m_aSprites;
+	};
+
+	void DefineSchema( CIOSchema& Schema );
+
+	int m_nBuildPrice = 0, m_nDestroyPrice = 0;
+	double m_fRating = 0; //what the pool gets for having one, more of them don't add more
+	std::vector<SLayer> m_aLayers;
+};
+
 //A style of pool. The parts are drawn over each other: walls, floor, water, rim.
 //All images are 64x64, placed like the ground tiles, the code moves the floor and the water down.
 class CPoolAsset
@@ -20,6 +39,8 @@ public:
 	int GetWaterDepth() const { return m_nWaterDepth; }
 	int GetWaterSpacing() const { return m_nWaterSpacing; }
 	const SConnectedTiles& GetRim() const { return m_Rim; }
+	const SPoolPartAsset& GetLadder() const { return m_Ladder; }
+	const SPoolPartAsset& GetStairs() const { return m_Stairs; }
 	const Sprite& GetFloor() const { return m_pFloor; }
 	const Sprite& GetWallLeft() const { return m_pWallLeft; }
 	const Sprite& GetWallRight() const { return m_pWallRight; }
@@ -39,6 +60,8 @@ private:
 	int m_nWaterSpacing = 0;
 
 	SConnectedTiles m_Rim; //optional, at the height of the ground, only the border is drawn
+	SPoolPartAsset m_Ladder;
+	SPoolPartAsset m_Stairs; //they fill a tile with the first depth
 	Sprite m_pFloor;
 	//The walls are 32 tall, they hang from the ground or from a shallower floor. The floor covers the part that is too long.
 	Sprite m_pWallLeft;  //below the back left edge

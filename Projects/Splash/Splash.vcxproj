@@ -146,6 +146,7 @@
     <ClCompile Include="Gui\StaffWindow.cpp" />
     <ClCompile Include="Gui\ParkWindow.cpp" />
     <ClCompile Include="Gui\PipeWindow.cpp" />
+    <ClCompile Include="Gui\PoolBuildWindow.cpp" />
     <ClCompile Include="Gui\PoolWindow.cpp" />
     <ClCompile Include="Gui\RoadWindow.cpp" />
     <ClCompile Include="Gui\TerrainWindow.cpp" />
@@ -198,6 +199,7 @@
     <ClInclude Include="Gui\StaffWindow.h" />
     <ClInclude Include="Gui\ParkWindow.h" />
     <ClInclude Include="Gui\PipeWindow.h" />
+    <ClInclude Include="Gui\PoolBuildWindow.h" />
     <ClInclude Include="Gui\PoolWindow.h" />
     <ClInclude Include="Gui\RoadWindow.h" />
     <ClInclude Include="Gui\TerrainWindow.h" />

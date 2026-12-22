@@ -66,6 +66,7 @@ void CPoolWindow::InitContent()
 
 	InitOverview(pTabs->AddTab("resources/gui/tab_overview.png"));
 	InitWater(pTabs->AddTab("resources/gui/tab_water.png"));
+
 }
 
 void CPoolWindow::InitOverview(const PGuiElement& pPage)
@@ -73,7 +74,7 @@ void CPoolWindow::InitOverview(const PGuiElement& pPage)
 	PGuiFrame pFrame = PNEW(CGuiFrame);
 	pFrame->SetImage("resources/gui/progress_back.png", 3);
 	pFrame->SetPosition({ 8,8 });
-	pFrame->SetSize({ g_vPageSize.x - 16,134 });
+	pFrame->SetSize({ g_vPageSize.x - 16,116 });
 	pPage->AddChild(pFrame);
 
 	m_pPreview = std::make_shared<CGuiMapPreview>(m_pMap);
@@ -81,10 +82,10 @@ void CPoolWindow::InitOverview(const PGuiElement& pPage)
 	m_pPreview->SetSize(pFrame->GetSize() - IntVec(4, 4));
 	pFrame->AddChild(m_pPreview);
 
-	m_pState = AddText(pPage, { 10,146 }, { 120,16 }, EHA_Left);
-	m_pTiles = AddText(pPage, { 142,146 }, { 100,16 }, EHA_Right);
-	m_pRating = AddText(pPage, { 10,164 }, { 120,16 }, EHA_Left);
-	m_pScenery = AddText(pPage, { 142,164 }, { 100,16 }, EHA_Right);
+	m_pState = AddText(pPage, { 10,128 }, { 120,16 }, EHA_Left);
+	m_pTiles = AddText(pPage, { 142,128 }, { 100,16 }, EHA_Right);
+	m_pRating = AddText(pPage, { 10,146 }, { 120,16 }, EHA_Left);
+	m_pScenery = AddText(pPage, { 142,146 }, { 100,16 }, EHA_Right);
 
 	m_pFillButton = PNEW(CGuiButton);
 	m_pFillButton->SetImage("resources/gui/button.png", 3);
@@ -102,7 +103,21 @@ void CPoolWindow::InitOverview(const PGuiElement& pPage)
 	});
 	pPage->AddChild(m_pFillButton);
 
-	m_pProblem = AddText(pPage, { 98,191 }, { 150,16 }, EHA_Left);
+	//starts and ends the building mode of this pool
+	m_pBuildButton = PNEW(CGuiButton);
+	m_pBuildButton->SetImage("resources/gui/button.png", 3);
+	m_pBuildButton->SetText("Build", g_sFont, g_nFontSize, g_TextColor);
+	m_pBuildButton->SetPosition({ 94,186 });
+	m_pBuildButton->SetSize({ 80,26 });
+	m_pBuildButton->AddClickEventListener([this](SClickEvent& Event) {
+		Event.m_bPropagation = false;
+		const CPool* pPool = m_pMap->GetPool(m_nPoolID);
+		if (m_pMap->GetEditedPool() == m_nPoolID) m_pMap->SetInteractionMode(EInteraction_Select);
+		else if (pPool) m_pMap->EditPool(m_nPoolID, EPoolTool::Shallow);
+	});
+	pPage->AddChild(m_pBuildButton);
+
+	m_pProblem = AddText(pPage, { 10,164 }, { 232,16 }, EHA_Left);
 	m_pProblem->SetColor(g_ProblemColor);
 }
 
@@ -158,6 +173,8 @@ void CPoolWindow::Render()
 {
 	if (const CPool* pPool = m_pMap->GetPool(m_nPoolID))
 	{
+		m_pBuildButton->SetSelected(m_pMap->GetEditedPool() == m_nPoolID);
+
 		const double fCapacity = m_pMap->GetPoolCapacity(*pPool);
 		const double aValues[Row_Count] = { fCapacity > 0 ? pPool->GetWater()->m_fAmount / fCapacity : 0, pPool->GetWater()->m_fDirt };
 		for (int i = 0; i < Row_Count; ++i)

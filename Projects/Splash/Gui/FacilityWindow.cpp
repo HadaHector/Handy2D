@@ -68,9 +68,10 @@ void CFacilityWindow::InitOverview(const PGuiElement& pPage)
 	const SFacility* pFacility = m_pMap->GetPark().GetFacility(m_nFacilityID);
 	const bool bEntrance = pFacility && pFacility->GetInfo().m_eType == EFacilityType::Entrance;
 	AddText(pPage, { 10,126 }, { 116,16 }, EHA_Left, bEntrance ? "Park entrance fee" : "Price");
-	AddPriceButton(pPage, { 130,123 }, "-", -g_nPriceStep);
+	const bool bFree = pFacility && pFacility->GetInfo().m_nPrice == 0; //always
+	if (!bFree) AddPriceButton(pPage, { 130,123 }, "-", -g_nPriceStep);
 	m_pPrice = AddText(pPage, { 154,126 }, { 64,16 }, EHA_Center);
-	AddPriceButton(pPage, { 220,123 }, "+", g_nPriceStep);
+	if (!bFree) AddPriceButton(pPage, { 220,123 }, "+", g_nPriceStep);
 
 	const char* aNames[Stat_Count] = { "Guests now", "Guests so far", "Income", "Supplies for a guest" };
 	for (int i = 0; i < Stat_Count; ++i)

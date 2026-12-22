@@ -1,0 +1,16 @@
+{
+	"footbath": {
+		"$type": "CRoadAsset",
+		"buildprice": 60,
+		"destroyprice": 6,
+		"clearance": 32,
+		"washing": 0.4,
+		"flat": {
+			"closed": { "image": "resources/roads/footbath.png", "rect": [0, 0, 64, 64] },
+			"filled": { "image": "resources/roads/footbath.png", "rect": [64, 0, 64, 64] },
+			"corners": { "image": "resources/roads/footbath.png", "rect": [128, 0, 64, 64] },
+			"cornersbackfront": { "image": "resources/roads/footbath.png", "rect": [192, 0, 64, 64] },
+			"cornersleftright": { "image": "resources/roads/footbath.png", "rect": [256, 0, 64, 64] }
+		}
+	}
+}

@@ -66,14 +66,11 @@ PToolbar CToolbar::Create(CTiledMap* pMap)
 		{ WithPrice<CRoadAsset>("Raised path", "path"), g_sIcons + "road_raised.png", [pMap]() { pMap->SetRoadToBuild("path"); pMap->SetInteractionMode(EInteraction_RaisedRoadBuild); } }
 	}));
 	pToolbar->AddTool(g_sIcons + "pool.png", CToolWindow::Create(pMap, "Features", {
-		{ WithPrice<CPoolAsset>("Pool", "testpool"), g_sIcons + "pool.png", [pMap]() { pMap->SetPoolToBuild(0); pMap->SetInteractionMode(EInteraction_PoolBuild); } },
-		{ WithPrice<CRoadAsset>("Sunbathing area", "sundeck"), g_sIcons + "sundeck.png", [pMap]() { pMap->SetRoadToBuild("sundeck"); pMap->SetInteractionMode(EInteraction_RoadBuild); } },
-		{ WithPrice<CAsset>("Heater (next to a pool)", "heater"), g_sIcons + "heater.png", Object("heater") },
-		{ WithPrice<CAsset>("Filter (next to a pool)", "filter") + ", $" + std::to_string(CDataStore::GetInstance().Get<CAsset>("filter")->GetMonthlyCost()) + " a month", g_sIcons + "filter.png", Object("filter") }
+		{ WithPrice<CPoolAsset>("Pool", "testpool") + " a tile", g_sIcons + "pool.png", [pMap]() { pMap->SetPoolToBuild(0); pMap->SetInteractionMode(EInteraction_PoolBuild); } },
+		{ WithPrice<CRoadAsset>("Sunbathing area", "sundeck"), g_sIcons + "sundeck.png", [pMap]() { pMap->SetRoadToBuild("sundeck"); pMap->SetInteractionMode(EInteraction_RoadBuild); } }
 	}));
 	pToolbar->AddTool(g_sIcons + "pipe.png", CPipeWindow::Create(pMap, "Pipes", {
 		{ WithPrice<CPipeAsset>("Water pipe", "pipe"), g_sIcons + "pipe.png", Mode(EInteraction_PipeBuild) },
-		{ WithPrice<CAsset>("Pump (next to a pool)", "pump"), g_sIcons + "pump.png", Object("pump") },
 		{ "Water intake (outside of the park)", g_sIcons + "intake.png", Object("intake"), true } //like the entrances
 	}));
 	pToolbar->AddTool(g_sIcons + "food.png", CToolWindow::Create(pMap, "Facilities", {

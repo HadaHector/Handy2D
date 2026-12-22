@@ -12,6 +12,63 @@
 		"wallleft": { "image": "resources/pools/test.png", "rect": [64, 0, 64, 64] },
 		"wallright": { "image": "resources/pools/test.png", "rect": [128, 0, 64, 64] },
 		"water": { "image": "resources/pools/test.png", "rect": [192, 0, 64, 64] },
+		"rim": {
+			"closed": { "image": "resources/pools/rim.png", "rect": [0, 0, 64, 64] },
+			"filled": { "image": "resources/pools/rim.png", "rect": [64, 0, 64, 64] },
+			"corners": { "image": "resources/pools/rim.png", "rect": [128, 0, 64, 64] },
+			"cornersbackfront": { "image": "resources/pools/rim.png", "rect": [192, 0, 64, 64] },
+			"cornersleftright": { "image": "resources/pools/rim.png", "rect": [256, 0, 64, 64] }
+		},
+		"ladder": {
+			"buildprice": 40,
+			"destroyprice": 4,
+			"rating": 1,
+			"layers": [
+				{ "depth": 0, "sprites": [
+					{ "image": "resources/pools/ladder.png", "rect": [0, 0, 64, 64] },
+					{ "image": "resources/pools/ladder.png", "rect": [64, 0, 64, 64] },
+					{ "image": "resources/pools/ladder.png", "rect": [128, 0, 64, 64] },
+					{ "image": "resources/pools/ladder.png", "rect": [192, 0, 64, 64] }
+				] },
+				{ "depth": 15, "sprites": [
+					{ "image": "resources/pools/ladder.png", "rect": [0, 64, 64, 64] },
+					{ "image": "resources/pools/ladder.png", "rect": [64, 64, 64, 64] },
+					{ "image": "resources/pools/ladder.png", "rect": [128, 64, 64, 64] },
+					{ "image": "resources/pools/ladder.png", "rect": [192, 64, 64, 64] }
+				] }
+			]
+		},
+		"stairs": {
+			"buildprice": 120,
+			"destroyprice": 12,
+			"rating": 4,
+			"layers": [
+				{ "depth": 5, "sprites": [
+					{ "image": "resources/pools/stairs.png", "rect": [0, 0, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [64, 0, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [128, 0, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [192, 0, 64, 64] }
+				] },
+				{ "depth": 9, "sprites": [
+					{ "image": "resources/pools/stairs.png", "rect": [0, 64, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [64, 64, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [128, 64, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [192, 64, 64, 64] }
+				] },
+				{ "depth": 13, "sprites": [
+					{ "image": "resources/pools/stairs.png", "rect": [0, 128, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [64, 128, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [128, 128, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [192, 128, 64, 64] }
+				] },
+				{ "depth": 16, "sprites": [
+					{ "image": "resources/pools/stairs.png", "rect": [0, 192, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [64, 192, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [128, 192, 64, 64] },
+					{ "image": "resources/pools/stairs.png", "rect": [192, 192, 64, 64] }
+				] }
+			]
+		},
 		"surface": [
 			{ "image": "resources/pools/surface.png", "rect": [0, 0, 64, 64], "frames": 32, "frametime": 0.06 },
 			{ "image": "resources/pools/surface.png", "rect": [0, 64, 64, 64], "frames": 32, "frametime": 0.06 },

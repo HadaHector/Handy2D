@@ -1,5 +1,6 @@
 #include "ToolWindow.h"
 #include "Map/TiledMap.h"
+#include "PoolBuildWindow.h"
 #include <algorithm>
 
 namespace
@@ -97,22 +98,24 @@ void CToolWindow::SelectOption(int nOption)
 
 void CToolWindow::Close()
 {
+	//the tools of a pool belong to its own window
+	if (m_pMap->GetEditedPool() == 0) m_pMap->SetInteractionMode(EInteraction_Select);
 	m_nSelected = -1;
-	m_pMap->SetInteractionMode(EInteraction_Select);
 	CGuiWindow::Close();
 }
 
 void CToolWindow::Render()
 {
 	//Escape puts the tool away, but the window stays open
-	if (m_pMap->GetInteractionMode() == EInteraction_Select) m_nSelected = -1;
+	if (m_pMap->GetInteractionMode() == EInteraction_Select || m_pMap->GetEditedPool() != 0) m_nSelected = -1;
 
 	for (int i = 0; i < (int)m_aButtons.size(); ++i)
 	{
 		m_aButtons[i]->SetSelected(i == m_nSelected);
 		m_aButtons[i]->SetVisible(!m_aOptions[i].m_bEditorOnly || m_pMap->IsEditing());
 	}
-	m_pName->SetText(m_nSelected >= 0 ? m_aOptions[m_nSelected].m_sName : "Nothing selected");
+	const std::string sStatus = m_pMap->GetInteractionMode() == EInteraction_PoolBuild ? CPoolBuildWindow::GetStatusText(*m_pMap) : "";
+	m_pName->SetText(m_nSelected < 0 ? "Nothing selected" : !sStatus.empty() ? sStatus : m_aOptions[m_nSelected].m_sName);
 
 	CGuiWindow::Render();
 }

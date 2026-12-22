@@ -51,12 +51,12 @@ STileData & CTiledMap::GetTileData(IntVec vPos)
 	return m_aTiles[vPos.y * m_vSize.x + vPos.x];
 }
 
-void CTiledMap::AddSelector(IntVec vTile, ESelector eType, int nPart, const STileData* pSurface)
+void CTiledMap::AddSelector(IntVec vTile, ESelector eType, int nPart, const STileData* pSurface, const Color* pColor)
 {
 	if (vTile == IntVec(-1, -1)) return;
 
 	//the images are white
-	const Color BrightColor = { 230,230,230,255 };
+	const Color BrightColor = pColor ? *pColor : Color{ 230,230,230,255 };
 	const Color DarkColor = { 140,140,140,255 };
 
 	const STileData& Data = pSurface ? *pSurface : GetTileData(vTile);
@@ -160,6 +160,7 @@ void CTiledMap::Update()
 	m_Guests.Update((float)GetGameFrame());
 	m_Staff.Update((float)GetGameFrame());
 	UpdateMachines();
+	UpdateShowers();
 
 	m_Renderer.ClearGhost();
 	m_Renderer.Update();
@@ -190,7 +191,7 @@ void CTiledMap::Update()
 	const bool bEdgeTool = m_eMode == EInteraction_EdgeBuild;
 	const bool bRoadTool = m_eMode == EInteraction_RoadBuild;
 	const bool bRaisedRoadTool = m_eMode == EInteraction_RaisedRoadBuild;
-	const bool bPoolTool = m_eMode == EInteraction_PoolBuild;
+	const bool bPoolTool = m_eMode == EInteraction_PoolBuild || m_eMode == EInteraction_PoolEdit;
 	STerrainHit Hit;
 	if (bRaisedRoadTool)
 	{
@@ -226,10 +227,17 @@ void CTiledMap::Update()
 		Hit.m_vTile = m_Renderer.GetTileUnderCursor();
 	}
 
+	if (bPoolTool)
+	{
+		m_bDrawing = false;
+		UpdatePoolTool(Hit);
+		return;
+	}
+
 	DragLand(Hit);
 
-	//roads, pools and the ground can be drawn: every tile the mouse goes over gets it while the button is held
-	if (!(bRoadTool || bRaisedRoadTool || bPoolTool || bPaintTool) || !Input::GetKey(MOUSE_LEFT).active)
+	//roads and the ground can be drawn: every tile the mouse goes over gets it while the button is held
+	if (!(bRoadTool || bRaisedRoadTool || bPaintTool) || !Input::GetKey(MOUSE_LEFT).active)
 	{
 		m_bDrawing = false;
 	}
@@ -237,7 +245,7 @@ void CTiledMap::Update()
 	{
 		DrawRaisedRoad(Hit);
 	}
-	else if ((bRoadTool || bPoolTool || bPaintTool) && Input::GetKey(MOUSE_LEFT).pressed && Hit.m_vTile != IntVec(-1, -1))
+	else if ((bRoadTool || bPaintTool) && Input::GetKey(MOUSE_LEFT).pressed && Hit.m_vTile != IntVec(-1, -1))
 	{
 		m_bDrawing = true;
 		m_vLastDrawnTile = { -1,-1 };
@@ -248,10 +256,8 @@ void CTiledMap::Update()
 			CreateRoad(m_nRoadToBuild, Hit.m_vTile);
 		else if (bOwnTool)
 			SetOwned(GetBrushTiles(Hit.m_vTile), m_bOwnedToPaint);
-		else if (bPaintTool)
-			PaintGround(GetBrushTiles(Hit.m_vTile), m_nGroundToPaint);
 		else
-			DrawPool(Hit.m_vTile, m_vLastDrawnTile == IntVec(-1, -1));
+			PaintGround(GetBrushTiles(Hit.m_vTile), m_nGroundToPaint);
 		m_vLastDrawnTile = Hit.m_vTile;
 	}
 
@@ -291,9 +297,7 @@ void CTiledMap::Update()
 
 	if (Input::GetKey(MOUSE_RIGHT).pressed)
 	{
-		SPipeCell Cell;
-		if (!IsUnderground()) RemoveAt(m_Renderer.GetSpriteUnderCursor());
-		else if (!CSplashGame::GetInstance()->IsCursorAboveGui() && GetPipeUnderCursor(Cell)) RemovePipe(Cell); //the other things are only shadows there
+		RemoveUnderCursor();
 	}
 
 	//after everything that changes the ground, because that removes the selector. The dragged land keeps it
@@ -339,7 +343,7 @@ void CTiledMap::UpdateGhost(const STerrainHit& Hit)
 		SRoad Road;
 		if (!MakeRoad(m_nRoadToBuild, vTile, Road)) return;
 		Road.m_nConnections = GetRoadConnections(Road, vTile);
-		for (const SSpriteData& Sprite : GetRoadSprites(Road))
+		for (const SSpriteData& Sprite : GetRoadSprites(Road, vTile))
 		{
 			m_Renderer.AddGhost(vTile, STileSpriteData::Ground, Sprite);
 		}
@@ -357,29 +361,19 @@ void CTiledMap::UpdateGhost(const STerrainHit& Hit)
 		{
 			m_Renderer.AddGhost(vTile, Support.first, Support.second);
 		}
-		for (const SSpriteData& Sprite : GetRoadSprites(Road))
+		for (const SSpriteData& Sprite : GetRoadSprites(Road, vTile))
 		{
 			m_Renderer.AddGhost(vTile, STileSpriteData::Ground, Sprite);
 		}
 	}
-	else if (m_eMode == EInteraction_PoolBuild)
-	{
-		const int* aHeights = GetTileData(vTile).m_aHeights;
-		if (FindPoolTile(vTile, aHeights[0])) return; //nothing new is built there
 
-		//while drawing, only the drawn pool can get the tile, and nothing if the drawing started at a wrong place
-		const CPool NewPool(0, m_nPoolToBuild);
-		const CPool* pPool = m_bDrawing ? GetPool(m_nDrawnPool) : &NewPool;
-		if (!pPool || !CanAddPoolTile(*pPool, vTile, 0)) return;
+}
 
-		//only the floor, at the height of the ground: the ground would hide a real pool
-		const CPoolAsset* pAsset = GetPoolAsset(*pPool);
-		if (!pAsset || !pAsset->GetFloor()) return;
-		const int nHeight = aHeights[0] * 16;
-		SSpriteData Sprite(pAsset->GetFloor(), nHeight + 16);
-		Sprite.m_nSortHeight = nHeight;
-		m_Renderer.AddGhost(vTile, STileSpriteData::Ground, Sprite);
-	}
+void CTiledMap::RemoveUnderCursor()
+{
+	SPipeCell Cell;
+	if (!IsUnderground()) RemoveAt(m_Renderer.GetSpriteUnderCursor());
+	else if (!CSplashGame::GetInstance()->IsCursorAboveGui() && GetPipeUnderCursor(Cell)) RemovePipe(Cell); //the other things are only shadows there
 }
 
 bool CTiledMap::RemoveAt(const SSpriteHit& Hit)
@@ -414,7 +408,7 @@ bool CTiledMap::RemoveAt(const SSpriteHit& Hit)
 			UpdateRoadsAround(Hit.m_vTile);
 			return true;
 		}
-		if (Hit.m_sData == "pool")
+		if (Hit.m_sData == "pool" || Hit.m_sData == "poolpart")
 		{
 			//the sprites of a pool are at its rim or below it
 			const SPoolTile* pFound = nullptr;
@@ -422,7 +416,8 @@ bool CTiledMap::RemoveAt(const SSpriteHit& Hit)
 			{
 				if (Tile.m_nHeight * 16 >= Hit.m_nSortHeight && (!pFound || Tile.m_nHeight < pFound->m_nHeight)) pFound = &Tile;
 			}
-			return pFound && RemovePoolTile(Hit.m_vTile, pFound->m_nHeight);
+			if (!pFound) return false;
+			return Hit.m_sData == "poolpart" ? RemovePoolParts(Hit.m_vTile, pFound->m_nHeight) : RemovePoolTile(Hit.m_vTile, pFound->m_nHeight);
 		}
 		return false; //the terrain or its water
 	}
@@ -482,11 +477,20 @@ void CTiledMap::SetObjectToBuild(const CAsset* pAsset)
 
 void CTiledMap::SetInteractionMode(EInteractionMode eMode)
 {
+	const bool bPoolEdited = m_eMode == EInteraction_PoolEdit;
 	m_eMode = eMode;
+	m_vPoolFrom = { -1,-1 };
+	m_PoolStatus = SPoolStatus();
 	m_bPipeDragged = false;
 	m_bPipeRouteChanged = true;
 	m_PipeStatus = SPipeStatus();
 	m_Renderer.ClearGhostTextures(); //the next tool has other images
+	if (bPoolEdited && eMode != EInteraction_PoolEdit)
+	{
+		CSplashGame::GetInstance()->ClosePoolBuildWindow();
+		//it goes on with filling and setting it up. Not with an other tool, the window would be in its way
+		if (eMode == EInteraction_Select && GetPool(m_nEditedPool)) CSplashGame::GetInstance()->OpenPoolWindow(m_nEditedPool);
+	}
 }
 
 void CTiledMap::SetEditing(bool bEditing)
@@ -500,6 +504,21 @@ double CTiledMap::GetPoolSizeRating(const CPool& Pool) const
 	const CPoolAsset* pAsset = GetPoolAsset(Pool);
 	const double fSize = pAsset ? Pool.GetTiles().size() * pAsset->GetAppeal() : 0;
 	return g_fBestSizeRating * fSize / (fSize + g_fHalfPoolSize);
+}
+
+double CTiledMap::GetPoolPartRating(const CPool& Pool) const
+{
+	const CPoolAsset* pAsset = GetPoolAsset(Pool);
+	if (!pAsset) return 0;
+	bool bLadder = false, bStairs = false;
+	for (const IntVec& vTile : Pool.GetTiles())
+	{
+		const SPoolTile* pTile = FindPoolTile(vTile, Pool.m_nHeight);
+		if (!pTile) continue;
+		bLadder |= pTile->m_nLadders != 0;
+		bStairs |= pTile->m_nStairs >= 0;
+	}
+	return (bLadder ? pAsset->GetLadder().m_fRating : 0) + (bStairs ? pAsset->GetStairs().m_fRating : 0);
 }
 
 double CTiledMap::GetPoolSceneryRating(const CPool& Pool) const
@@ -619,6 +638,7 @@ void CTiledMap::RemoveFacility(IntVec vTile)
 	const SFacility* pFacility = m_Park.FindFacilityAt(vTile);
 	if (!pFacility) return;
 	m_WalkMap.RemoveDestination(pFacility->m_nDestination);
+	m_Renderer.RemoveSprites(vTile, STileSpriteData::Object, "showerwater");
 	const int nID = pFacility->m_nID;
 	CSplashGame::GetInstance()->DeleteFacilityWindow(nID);
 	m_Park.RemoveFacility(nID);
@@ -647,18 +667,42 @@ void CTiledMap::UpdateMachines()
 	}
 }
 
+void CTiledMap::UpdateShowers()
+{
+	for (auto& Item : m_Park.GetFacilities())
+	{
+		SFacility& Facility = Item.second;
+		if (Facility.GetInfo().m_eType != EFacilityType::Shower) continue;
+		const bool bRunning = Facility.m_nInside > 0;
+		if (bRunning == Facility.m_bShownRunning) continue;
+		Facility.m_bShownRunning = bRunning;
+		if (!bRunning)
+		{
+			m_Renderer.RemoveSprites(Facility.m_vTile, STileSpriteData::Object, "showerwater");
+			continue;
+		}
+		std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
+		pSprite->SetTexture(CTexture::GetTexture("showerwater"));
+		pSprite->SetSize({ 64,72 });
+		SSpriteData Sprite(pSprite, Facility.m_nLevel * 16 + 40);
+		Sprite.m_nSortHeight = Facility.m_nLevel * 16;
+		Sprite.m_sData = "showerwater";
+		m_Renderer.AddSprite(Facility.m_vTile, STileSpriteData::Object, Sprite);
+	}
+}
+
 void CTiledMap::UpdateDestinations()
 {
 	std::vector<std::pair<IntVec, int>> aPlaces;
 
-	//An entrance is on the path itself. The others are used from every path next to them that gets there on their level, without a railing between them
+	//An entrance or a shower is on the path itself. The others are used from every path next to them that gets there on their level, without a railing between them
 	for (auto& Item : m_Park.GetFacilities())
 	{
 		SFacility& Facility = Item.second;
 		if (Facility.m_nDestination < 0) Facility.m_nDestination = m_WalkMap.AddDestination(EDestinationType::Facility, Facility.m_nID, Facility.m_sName);
 		aPlaces.clear();
 		const int nLevel = Facility.m_nLevel;
-		if (Facility.GetInfo().m_eType == EFacilityType::Entrance)
+		if (Facility.GetInfo().IsOnPath())
 		{
 			aPlaces.push_back({ Facility.m_vTile, nLevel });
 		}
@@ -702,6 +746,7 @@ void CTiledMap::UpdateDestinations()
 	{
 		if (pPool->m_nDestination < 0) pPool->m_nDestination = m_WalkMap.AddDestination(EDestinationType::Pool, pPool->GetID(), pPool->GetName());
 		aPlaces.clear();
+		std::vector<uint8_t> aCosts; //the guests can go in anywhere, but they like the ladders and stairs more
 		if (pPool->GetState() == EPoolState::Filled)
 		{
 			for (const IntVec& vTile : pPool->GetTiles())
@@ -710,11 +755,13 @@ void CTiledMap::UpdateDestinations()
 				for (int i = 0; i < 4 && pTile; ++i)
 				{
 					const SRoad* pRoad = pTile->IsConnected(i) ? nullptr : FindRoadNextToPool(vTile, *pTile, i);
-					if (pRoad) aPlaces.push_back({ vTile + g_aWalkDirections[i], pRoad->m_nHeight });
+					if (!pRoad) continue;
+					aPlaces.push_back({ vTile + g_aWalkDirections[i], pRoad->m_nHeight });
+					aCosts.push_back(pTile->HasEntry(i) ? 0 : s_nPlainEdgeCost);
 				}
 			}
 		}
-		m_WalkMap.SetDestinationPlaces(pPool->m_nDestination, aPlaces);
+		m_WalkMap.SetDestinationPlaces(pPool->m_nDestination, aPlaces, aCosts);
 	}
 
 	if (m_nSunDestination < 0) m_nSunDestination = m_WalkMap.AddDestination(EDestinationType::SunArea, 0, "the sunbathing area");
@@ -728,7 +775,7 @@ void CTiledMap::UpdateDestinations()
 			{
 				const CRoadAsset* pAsset = Road.m_nRoadType < m_aRoadTypes.size() ? m_aRoadTypes[Road.m_nRoadType].Get() : nullptr;
 				if (pAsset) m_fSunAppeal += pAsset->GetAppeal();
-				if (IsSunbathingRoad(Road)) aPlaces.push_back({ { x,y }, Road.m_nHeight });
+				if (IsSunbathingRoad(Road, { x,y })) aPlaces.push_back({ { x,y }, Road.m_nHeight });
 			}
 		}
 	}

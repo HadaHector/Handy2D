@@ -81,6 +81,38 @@ struct SPipeStatus
 	int m_nPrice = 0; //in dollars
 };
 
+//What the mouse does with the tiles of a pool
+enum class EPoolTool
+{
+	Shallow, //adds tiles with this depth, or changes the depth
+	Deep,
+	Remove, //the tiles, the ladders and stairs, and the machines next to the pool
+	Device, //builds a pump, heater or filter next to the pool, or a shower near it
+	Ladder, //on an edge of a tile, any time
+	Stairs, //they fill a shallow tile, down from one of its edges
+	FootBath //a foot-washing pool on a tile next to the pool. It is a type of road, the guests walk through it
+};
+
+enum class EPoolResult
+{
+	Nothing, //the mouse isn't on the map, or nothing would change
+	Possible,
+	Blocked, //something is in the way, or the pool isn't next to it
+	Apart, //the pool would fall into pieces
+	NoMoney
+};
+
+//What the pool tool would do now
+struct SPoolStatus
+{
+	EPoolResult m_eResult = EPoolResult::Nothing;
+	int m_nTiles = 0; //new or removed, 0: only the depth changes
+	int m_nMachines = 0; //removed pumps, heaters and filters
+	int m_nLadders = 0, m_nStairs = 0; //removed without their tiles
+	int m_nFootBaths = 0, m_nShowers = 0; //removed
+	int m_nPrice = 0; //in dollars
+};
+
 //Why a pool can't be filled
 enum class EPoolProblem
 {
@@ -98,7 +130,12 @@ struct SPoolTile
 	uint8_t m_nDepth = 0; //which depth of the pool type, tiles with different depths are connected too
 	//made by UpdatePoolTiles. Bits 0-3: connected over edge i, bits 4-7: the pool is filled around corner i, so there is no rim
 	uint8_t m_nConnections = 0;
+	//the guests like to get in and out here. Only on the edges of the pool, UpdatePoolTiles removes the others
+	uint8_t m_nLadders = 0; //bit i: there is one on edge i
+	int8_t m_nStairs = -1; //they go down from this edge, -1: none
 
+	bool HasLadder(int nEdge) const { return (m_nLadders & (1 << nEdge)) != 0; }
+	bool HasEntry(int nEdge) const { return HasLadder(nEdge) || m_nStairs == nEdge; }
 	bool IsConnected(int nEdge) const { return (m_nConnections & (1 << nEdge)) != 0; }
 	bool IsFilled(int nCorner) const { return (m_nConnections & (16 << nCorner)) != 0; }
 };
@@ -153,7 +190,8 @@ enum EInteractionMode
 	EInteraction_EdgeBuild,
 	EInteraction_RoadBuild,
 	EInteraction_RaisedRoadBuild,
-	EInteraction_PoolBuild,
+	EInteraction_PoolBuild, //a new one
+	EInteraction_PoolEdit, //changes the tiles of one pool, see EditPool
 	EInteraction_PipeBuild
 };
 
@@ -195,8 +233,9 @@ public:
 	void SetGuestRate(double fPerSecond) { m_fGuestRate = fPerSecond; }
 	double GetArrivalRate() const; //in a second, now
 	double GetAppeal() const; //what the park offers: its open pools, sunbathing areas and services. More of the same adds less
-	double GetPoolRating(const CPool& Pool) const { return GetPoolSizeRating(Pool) + GetPoolSceneryRating(Pool); } //of the pool alone, without the others
+	double GetPoolRating(const CPool& Pool) const { return GetPoolSizeRating(Pool) + GetPoolSceneryRating(Pool) + GetPoolPartRating(Pool); } //of the pool alone, without the others
 	double GetPoolSizeRating(const CPool& Pool) const;
+	double GetPoolPartRating(const CPool& Pool) const; //of its ladders and stairs
 	double GetPoolSceneryRating(const CPool& Pool) const; //the part of its surroundings, negative if they are ugly
 	double GetScenery(IntVec vPos) const; //of the objects on the tile
 	double GetSceneryAround(IntVec vPos, int nDistance) const; //the sum in a square around the tile
@@ -234,7 +273,8 @@ public:
 	const SRoad* FindRoadNextToPool(IntVec vPos, const SPoolTile& Tile, int nEdge) const; //the same from the pool
 	bool IsPoolOpen(const SPoolTile& Tile) const; //can the guests swim there?
 	int GetPoolWaterDepth(const SPoolTile& Tile) const; //how far the water is below the rim when it is full, in pixels
-	bool IsSunbathingRoad(const SRoad& Road) const;
+	bool IsSunbathingRoad(const SRoad& Road, IntVec vPos) const; //can the guests lie down on it?
+	double GetRoadWashing(const SRoad& Road) const; //over 0: it is a foot-washing pool
 	//Moves the land up (nDirection 1) or down (-1) by one level. Going up only the lowest corners of these tiles move, going down
 	//only the highest ones, so uneven land becomes flat first. nCorner: only this corner of them, -1: all.
 	//Corners next to each other on a tile can only be one level apart, so the others are pulled along when needed.
@@ -276,7 +316,8 @@ public:
 	//Puts a road on the ground and connects it to the ones next to it. Replaces the road that is already there at that height.
 	//false: not possible, the ground has to be flat or a simple slope, not under water, and nothing can be in the way
 	bool CreateRoad(uint8_t nRoadType, IntVec vPos);
-	void SetRoadToBuild(const std::string& sRoadType); //the name of its asset, the map gets it if it isn't there yet
+	void SetRoadToBuild(const std::string& sRoadType) { m_nRoadToBuild = GetRoadType(sRoadType); }
+	uint8_t GetRoadType(const std::string& sRoadType); //by the name of its asset, the map gets it if it isn't there yet
 
 	//The settings of the raised road tool. The level is where the next tile starts, it changes when slopes are built
 	int GetRoadLevel() const { return m_nRoadLevel; }
@@ -288,19 +329,35 @@ public:
 
 	//A new pool without tiles and water
 	CPool& CreatePool(uint8_t nPoolType);
+	void DeletePool(int nID); //its tiles have to be gone already
 	CPool* GetPool(int nID) const; //nullptr: there is no pool with this ID
 	double GetPoolCapacity(const CPool& Pool) const; //the amount of water when it is full
 	//Adds a tile to a pool, or changes the depth of one that it already has.
 	//false: not possible. The pool has to be empty and the tile next to it. The ground has to be flat, at the height of the pool,
 	//without natural water or anything else in the way, and nothing around it can be lower.
 	bool AddPoolTile(CPool& Pool, IntVec vPos, uint8_t nDepth = 0);
+	//A ladder or stairs (EPoolTool) at this edge of a tile, it has to be an edge of the pool. A tile can have either of them.
+	//Stairs need a shallow tile and an empty pool. false: not possible
+	bool AddPoolPart(IntVec vPos, int nHeight, EPoolTool ePart, int nEdge);
+	bool RemovePoolParts(IntVec vPos, int nHeight); //all of the tile, the stairs only while the pool is empty
 	EPoolProblem GetPoolProblem(const CPool& Pool) const; //filling waits until there is none
 	double GetPoolFillRate(const CPool& Pool) const; //water per second, from all the pumps next to it that are connected to an intake
 	std::vector<const CAsset*> GetPoolDevices(const CPool& Pool, bool bWorking) const; //the heaters and filters next to it, each of them once. bWorking: without the broken ones
 	double GetPoolHeatPower(const CPool& Pool) const; //of all its heaters
 	double GetPoolCleanRate(const CPool& Pool) const; //of all its filters
 	int GetPoolMonthlyCost(const CPool& Pool) const; //of all its filters, in dollars
+	//A new pool is placed with EInteraction_PoolBuild: a click makes a small one, dragging a rectangle. Then its building mode starts
 	void SetPoolToBuild(uint8_t nPoolType); //index into m_aPoolTypes
+	//Starts the building mode of a pool, or changes its tool. The tools work on this pool only, also with rectangles, and are in a window of their own.
+	//The tiles can only be changed while the pool is empty, the machines next to it any time.
+	//Any other interaction mode ends it, EInteraction_Select opens the window of the pool then
+	void EditPool(int nPoolID, EPoolTool eTool);
+	void BuildPoolDevice(const CAsset* pAsset); //the tool for this pump, heater or filter, only in the building mode
+	const CAsset* GetPoolDeviceToBuild() const { return GetEditedPool() != 0 && m_ePoolTool == EPoolTool::Device ? m_pAssetToBuild : nullptr; }
+	const CPoolAsset* GetPoolAsset(const CPool& Pool) const;
+	int GetEditedPool() const { return m_eMode == EInteraction_PoolEdit ? m_nEditedPool : 0; } //0: none
+	EPoolTool GetPoolTool() const { return m_ePoolTool; }
+	const SPoolStatus& GetPoolStatus() const { return m_PoolStatus; }
 
 	//The pipes can be on any level, below the ground too. A piece connects to all the pipes next to it, above and below it.
 	//Builds the missing pieces of the best way between two places. false: there is no way, no money, or everything is there already
@@ -318,6 +375,7 @@ public:
 	bool RemoveAt(const SSpriteHit& Hit);
 	//false: not possible. The pool has to be empty and has to stay in one piece. Without its last tile the pool is gone.
 	bool RemovePoolTile(IntVec vPos, int nHeight);
+	bool RemovePoolTiles(CPool& Pool, const std::vector<IntVec>& aTiles); //all or none of them
 
 	void SetInteractionMode(EInteractionMode eMode);
 	EInteractionMode GetInteractionMode() const { return m_eMode; }
@@ -346,7 +404,7 @@ private:
 		Selector_Water,   //the surface of the water, or the outline of the tile if it is dry
 	};
 	//tile {-1,-1}: no selector, nPart: the number of the corner, edge or quarter, pSurface: an other shape instead of the tile's own
-	void AddSelector(IntVec vTile, ESelector eType, int nPart, const STileData* pSurface = nullptr);
+	void AddSelector(IntVec vTile, ESelector eType, int nPart, const STileData* pSurface = nullptr, const Color* pColor = nullptr);
 
 	//how an edge of a tile looks in a view rotation
 	struct SEdgeView
@@ -403,8 +461,32 @@ private:
 	using SlotSprite = std::pair<STileSpriteData::ETileSpriteSlot, SSpriteData>;
 	std::vector<SlotSprite> GetSupportSprites(const SRoad& Road, IntVec vPos) const;
 	uint8_t GetRoadConnections(const SRoad& Road, IntVec vPos) const;
-	std::vector<SSpriteData> GetRoadSprites(const SRoad& Road) const;
+	std::vector<SSpriteData> GetRoadSprites(const SRoad& Road, IntVec vPos) const;
 	bool CanAddPoolTile(const CPool& Pool, IntVec vPos, uint8_t nDepth) const;
+	bool CanBePoolTile(const CPool& Pool, int nHeight, IntVec vPos, uint8_t nDepth) const; //only the place, without its neighbours and the price
+	//What the pool tool does with a rectangle
+	struct SPoolPlan
+	{
+		std::vector<IntVec> m_aTiles; //these change, in the order they can be built
+		std::vector<IntVec> m_aSame; //already like that
+		std::vector<IntVec> m_aBlocked;
+		std::vector<IntVec> m_aMachines; //the tiles of the ones to remove, and of the foot-washing pools
+		std::vector<IntVec> m_aParts; //the tiles that lose only their ladders or stairs
+		SPoolStatus m_Status;
+	};
+	bool CanPlacePoolPart(IntVec vPos, const SPoolTile& Tile, EPoolTool ePart, int nEdge) const; //only the place, without the price
+	const SPlacedObject* FindPoolMachine(const CPool& Pool, IntVec vPos) const; //the pump, heater, filter or shower on this tile, if it is in reach of the pool
+	SPoolPlan MakePoolPlan(IntVec vFrom, IntVec vTo) const;
+	void BuildPoolPlan(const SPoolPlan& Plan);
+	void UpdatePoolTool(STerrainHit Hit);
+	void UpdatePoolDeviceTool(const CPool& Pool, const STerrainHit& Hit);
+	void UpdateFootBathTool(const CPool& Pool, const STerrainHit& Hit);
+	bool IsNextToPool(const CPool& Pool, IntVec vPos) const;
+	bool IsInReach(const CPool& Pool, IntVec vPos, const CAsset& Device) const; //can it belong to the pool there? The machines have to be next to it, a shower can be a bit farther
+	const SRoad* FindFootBath(const CPool& Pool, IntVec vPos) const; //on this tile, if the pool is next to it. nullptr: none
+	int GetPoolPartsPrice(const CPool& Pool, const SPoolTile& Tile) const; //of removing the ladders and stairs of the tile
+	void UpdatePoolPartTool(const CPool& Pool, const STerrainHit& Hit);
+	void RemoveUnderCursor(); //what the right click does: the thing there, or the pipe in the underground view
 	void UpdateGhost(const STerrainHit& Hit); //only where the thing can be placed
 
 	void AddRoad(const SRoad& Road, IntVec vPos); //at any height, without checking the place. Replaces the road of the tile at the same height
@@ -416,7 +498,6 @@ private:
 	const SPoolTile* FindPoolTile(IntVec vPos, int nHeight) const; //nullptr: none (or not on the map)
 	void UpdatePoolTiles(IntVec vPos); //the connections and sprites of the pools on one tile
 	void UpdatePoolSprites(IntVec vPos);
-	const CPoolAsset* GetPoolAsset(const CPool& Pool) const;
 
 	int GetPipeDepthOf(const SPipeCell& Cell) const; //see GetPipeDepth
 	int GetPipeLevelAt(IntVec vTile, int nDepth) const; //the level of this depth on the tile. Below a pool it is always under its floor, above the ground it is over the things there
@@ -444,13 +525,13 @@ private:
 	double GetWaterVolume(const CPool& Pool, int nSurface) const;
 	std::vector<const SPipe*> GetPoolPumps(const CPool& Pool, bool bWorking) const; //the ones next to it, each of them once. bWorking: without the broken ones
 	void UpdateMachines(); //the signs over the broken ones
+	void UpdateShowers(); //the water in the ones that are used
 	void UpdatePoolWater(); //filling and draining, and shows the changes on the tiles
 	void MarkWalkChanged(IntVec vPos) { m_WalkMap.MarkChanged(vPos); } //the roads or railings of this tile changed
 	void UpdateWalkMap(); //if something changed: the walk map, the guests on it and the debug view
 	void UpdateDestinations(); //where the guests can get to the facilities, pools and sunbathing areas from
 	void RemoveFacility(IntVec vTile); //with its window. The object itself has to be removed too
 	void UpdateRegionView(); //the debug view
-	void DrawPool(IntVec vTile, bool bStart); //the pool tool: starting on a pool extends that one, anywhere else starts a new one
 
 	IntVec m_vSize;
 	bool m_bEditing = false;
@@ -470,7 +551,10 @@ private:
 	std::vector<std::vector<SPoolTile>> m_aPoolTiles; //the pool tiles of each tile
 	std::vector<std::unique_ptr<CPool>> m_aPools;
 	int m_nLastPoolID = 0;
-	int m_nDrawnPool = 0; //ID of the pool that is being drawn, 0: none
+	int m_nEditedPool = 0; //the ID for EInteraction_PoolEdit
+	EPoolTool m_ePoolTool = EPoolTool::Shallow;
+	IntVec m_vPoolFrom = { -1,-1 }; //the pool tool is dragged from here, it is built when the button is released
+	SPoolStatus m_PoolStatus;
 	std::vector<TDataLink<CPoolAsset>> m_aPoolTypes; //the pool types used on this map
 	uint8_t m_nPoolToBuild = 0;
 	bool m_bDrawing = false; //the mouse button is held since it was pressed on the map

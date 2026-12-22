@@ -254,7 +254,8 @@ void CTiledMap::AddPipe(const SPipeCell& Cell)
 
 bool CTiledMap::IsUnderground() const
 {
-	return m_bUnderground || m_eMode == EInteraction_PipeBuild
+	const CAsset* pDevice = GetPoolDeviceToBuild();
+	return m_bUnderground || m_eMode == EInteraction_PipeBuild || (pDevice && pDevice->GetWaterPart() != EWaterPart::None)
 		|| (m_eMode == EInteraction_ObjectBuild && m_pAssetToBuild && m_pAssetToBuild->GetWaterPart() != EWaterPart::None);
 }
 

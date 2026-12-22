@@ -27,10 +27,11 @@ void CPool::RemoveTile(IntVec vPos)
 	m_aTiles.erase(std::remove(m_aTiles.begin(), m_aTiles.end(), vPos), m_aTiles.end());
 }
 
-bool CPool::IsConnectedWithout(IntVec vPos) const
+bool CPool::IsConnectedWithout(const std::vector<IntVec>& aRemoved) const
 {
 	std::vector<IntVec> aRest = m_aTiles;
-	aRest.erase(std::remove(aRest.begin(), aRest.end(), vPos), aRest.end());
+	aRest.erase(std::remove_if(aRest.begin(), aRest.end(),
+		[&](IntVec vTile) { return std::find(aRemoved.begin(), aRemoved.end(), vTile) != aRemoved.end(); }), aRest.end());
 	if (aRest.empty()) return true;
 
 	//goes from tile to tile from the first one, and takes out everything it reaches
@@ -125,14 +126,14 @@ double CPool::UpdateTemperature(double fSeconds, double fOutside, double fHeatPo
 	return fHeat;
 }
 
-void CPool::UpdateDirt(double fSeconds, int nSwimmers, double fCleanRate)
+void CPool::UpdateDirt(double fSeconds, double fSwimmers, double fCleanRate)
 {
 	const double fAmount = m_pWater->m_fAmount;
 	if (fAmount <= 0) return;
 	//the dirtier the water is, the more dirt the filters catch: with the same swimmers it settles somewhere
 	double& fDirt = m_pWater->m_fDirt;
 	if (m_eState != EPoolState::Draining) fDirt *= std::exp(-fCleanRate * fSeconds / fAmount);
-	fDirt = (std::min)(1.0, fDirt + nSwimmers * g_fSwimmerDirt * fSeconds / fAmount);
+	fDirt = (std::min)(1.0, fDirt + fSwimmers * g_fSwimmerDirt * fSeconds / fAmount);
 }
 
 void CPool::SetTargetTemperature(int nTarget)

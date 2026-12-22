@@ -100,13 +100,15 @@ void CWalkMap::UpdateChunk(int nChunk)
 			SWalkSurface Surface;
 			Surface.m_nLevel = (int16_t)Road.m_nHeight;
 			Surface.m_nSlope = (int8_t)Road.m_nSlope;
-			Surface.m_bSunbathing = m_Map.IsSunbathingRoad(Road);
+			Surface.m_fWashing = (float)m_Map.GetRoadWashing(Road);
+			Surface.m_bSunbathing = m_Map.IsSunbathingRoad(Road, vPos);
 			for (int i = 0; i < 4; ++i)
 			{
 				if (const SPoolTile* pPoolTile = m_Map.FindPoolNextTo(vPos, Road, i))
 				{
 					if (!m_Map.IsPoolOpen(*pPoolTile)) continue;
 					Surface.m_nWaterLinks |= 1 << i;
+					if (pPoolTile->HasEntry((i + 2) % 4)) Surface.m_nEntries |= 1 << i;
 					Surface.m_aNextLevel[i] = (int16_t)pPoolTile->m_nHeight;
 					continue;
 				}
@@ -126,12 +128,14 @@ void CWalkMap::UpdateChunk(int nChunk)
 			SWalkSurface Surface;
 			Surface.m_nLevel = (int16_t)Tile.m_nHeight;
 			Surface.m_bWater = true;
+			Surface.m_nPoolID = Tile.m_nPoolID;
 			Surface.m_bSwimming = m_Map.IsPoolOpen(Tile);
 			Surface.m_nWaterDepth = (uint8_t)m_Map.GetPoolWaterDepth(Tile);
 			for (int i = 0; i < 4; ++i)
 			{
 				//over the pool, or out of it
 				if (!Tile.IsConnected(i) && !m_Map.FindRoadNextToPool(vPos, Tile, i)) continue;
+				if (Tile.HasEntry(i)) Surface.m_nEntries |= 1 << i;
 				Surface.m_nLinks |= 1 << i;
 				Surface.m_aNextLevel[i] = Tile.IsConnected(i) ? (int16_t)Tile.m_nHeight : (int16_t)m_Map.FindRoadNextToPool(vPos, Tile, i)->m_nHeight;
 			}
@@ -291,9 +295,10 @@ int CWalkMap::AddDestination(EDestinationType eType, int nObjectID, const std::s
 	return (int)m_aDestinations.size() - 1;
 }
 
-void CWalkMap::SetDestinationPlaces(int nDestination, const std::vector<std::pair<IntVec, int>>& aPlaces)
+void CWalkMap::SetDestinationPlaces(int nDestination, const std::vector<std::pair<IntVec, int>>& aPlaces, const std::vector<uint8_t>& aCosts)
 {
 	m_aDestinations[nDestination].m_aPlaces = aPlaces;
+	m_aDestinations[nDestination].m_aCosts = aCosts;
 	m_bChanged = true;
 }
 
@@ -313,42 +318,55 @@ void CWalkMap::ClearDestinations()
 
 void CWalkMap::UpdateField(SDestination& Destination)
 {
-	//Breadth first from the destination, backwards over the links: a surface gets one more than the surface its link goes to
+	//From the destination, backwards over the links: a surface gets one more than the surface its link goes to.
+	//Climbing out of the water over a plain edge costs more. The surfaces wait in a list for each distance, the costs are small, so a few lists are enough
 	const uint16_t nFar = 0xFFFF;
 	std::vector<uint16_t>& aDistance = Destination.m_aDistance;
 	aDistance.assign(m_aChunkSurfaceStart.empty() ? 0 : m_aChunkSurfaceStart.back(), nFar);
-	struct SItem { IntVec m_vTile; int m_nLevel; int m_nIndex; };
-	std::vector<SItem> aQueue;
-	for (const std::pair<IntVec, int>& Place : Destination.m_aPlaces)
+	struct SItem { IntVec m_vTile; int m_nLevel; int m_nIndex; bool m_bWater; };
+	const int nLists = s_nPlainEdgeCost + 2;
+	std::vector<SItem> aLists[nLists];
+	int nWaiting = 0;
+	auto Add = [&](const SItem& Item, int nDistance)
 	{
+		if (nDistance >= aDistance[Item.m_nIndex]) return;
+		aDistance[Item.m_nIndex] = (uint16_t)nDistance;
+		aLists[nDistance % nLists].push_back(Item);
+		++nWaiting;
+	};
+	for (size_t n = 0; n < Destination.m_aPlaces.size(); ++n)
+	{
+		const std::pair<IntVec, int>& Place = Destination.m_aPlaces[n];
 		const int nIndex = GetSurfaceIndex(Place.first, Place.second);
-		if (nIndex < 0 || aDistance[nIndex] == 0) continue;
-		aDistance[nIndex] = 0;
-		aQueue.push_back({ Place.first, Place.second, nIndex });
+		if (nIndex < 0) continue;
+		Add({ Place.first, Place.second, nIndex, FindSurface(Place.first, Place.second)->m_bWater }, n < Destination.m_aCosts.size() ? Destination.m_aCosts[n] : 0);
 	}
-	for (size_t q = 0; q < aQueue.size(); ++q)
+	for (int nDistance = 0; nWaiting > 0; ++nDistance)
 	{
-		const SItem Item = aQueue[q];
-		const uint16_t nNext = (uint16_t)(std::min)(aDistance[Item.m_nIndex] + 1, nFar - 1);
-		for (int i = 0; i < 4; ++i)
+		std::vector<SItem>& aList = aLists[nDistance % nLists];
+		for (const SItem& Item : aList) //the new ones never get into this list
 		{
-			//the surfaces of the next tile whose link comes back over this edge to this surface
-			const IntVec vFrom = Item.m_vTile + g_aWalkDirections[i];
-			if (vFrom.x < 0 || vFrom.x >= m_vSize.x || vFrom.y < 0 || vFrom.y >= m_vSize.y) continue;
-			const int nChunk = GetChunkIndex(vFrom);
-			const SWalkChunk& Chunk = m_aChunks[nChunk];
-			const int nTile = (vFrom.y % s_nWalkChunkSize) * s_nWalkChunkSize + vFrom.x % s_nWalkChunkSize;
-			const int nBack = (i + 2) % 4;
-			for (int n = Chunk.m_aFirst[nTile]; n < Chunk.m_aFirst[nTile + 1]; ++n)
+			--nWaiting;
+			if (aDistance[Item.m_nIndex] != nDistance) continue; //a shorter way was found since
+			for (int i = 0; i < 4; ++i)
 			{
-				const SWalkSurface& Surface = Chunk.m_aSurfaces[n];
-				if (!Surface.HasLink(nBack) || Surface.m_aNextLevel[nBack] != Item.m_nLevel) continue;
-				const int nIndex = m_aChunkSurfaceStart[nChunk] + n;
-				if (aDistance[nIndex] != nFar) continue;
-				aDistance[nIndex] = nNext;
-				aQueue.push_back({ vFrom, Surface.m_nLevel, nIndex });
+				//the surfaces of the next tile whose link comes back over this edge to this surface
+				const IntVec vFrom = Item.m_vTile + g_aWalkDirections[i];
+				if (vFrom.x < 0 || vFrom.x >= m_vSize.x || vFrom.y < 0 || vFrom.y >= m_vSize.y) continue;
+				const int nChunk = GetChunkIndex(vFrom);
+				const SWalkChunk& Chunk = m_aChunks[nChunk];
+				const int nTile = (vFrom.y % s_nWalkChunkSize) * s_nWalkChunkSize + vFrom.x % s_nWalkChunkSize;
+				const int nBack = (i + 2) % 4;
+				for (int n = Chunk.m_aFirst[nTile]; n < Chunk.m_aFirst[nTile + 1]; ++n)
+				{
+					const SWalkSurface& Surface = Chunk.m_aSurfaces[n];
+					if (!Surface.HasLink(nBack) || Surface.m_aNextLevel[nBack] != Item.m_nLevel) continue;
+					const bool bPlainEdge = Surface.m_bWater && !Item.m_bWater && !Surface.HasEntry(nBack);
+					Add({ vFrom, Surface.m_nLevel, m_aChunkSurfaceStart[nChunk] + n, Surface.m_bWater }, nDistance + 1 + (bPlainEdge ? s_nPlainEdgeCost : 0));
+				}
 			}
 		}
+		aList.clear();
 	}
 }
 

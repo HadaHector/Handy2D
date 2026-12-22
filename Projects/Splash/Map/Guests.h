@@ -37,6 +37,7 @@ struct SGuestList
 
 	//from 0 to 1
 	std::vector<float> m_aHunger, m_aThirst, m_aToilet;
+	std::vector<float> m_aDirt; //what it brings into the water, 1 if it didn't wash
 	std::vector<float> m_aMood; //1 is the best
 	std::vector<float> m_aRetry; //seconds until it looks again for something it didn't find
 	std::vector<uint8_t> m_aThought; //EGuestThought, the last one
@@ -72,6 +73,7 @@ enum EGuestGoal : uint8_t
 	GuestGoal_Drink,
 	GuestGoal_Eat,
 	GuestGoal_ChangeToSwim,
+	GuestGoal_Shower, //before swimming
 	GuestGoal_ChangeBack, //before it goes home
 	GuestGoal_Swim,
 	GuestGoal_Sunbathe,
@@ -104,6 +106,7 @@ enum EGuestThought : uint8_t
 	GuestThought_TooExpensive,
 	GuestThought_EntranceTooExpensive,
 	GuestThought_TooFull,
+	GuestThought_NoLadder,
 	GuestThought_NoMoney,
 	GuestThought_GoodSwim,
 	GuestThought_SamePools,
@@ -142,7 +145,7 @@ public:
 	bool GetInfo(uint32_t nID, SGuestInfo& Info) const; //false: it is not in the park (any more)
 	int CountInPark() const; //the ones that paid at the entrance
 	std::vector<std::pair<int, std::string>> CountThoughts() const; //of the ones in the park, the most common is the first
-	std::vector<int> CountSwimmers() const; //in the pools, by the index of their destination
+	std::vector<double> CountSwimmers() const; //in the pools, by the index of their destination. Each counts as much as it is dirty
 	void SendHome(uint32_t nID); //it goes to the nearest exit now
 	void OnWalkMapChanged(); //the ones whose road is gone go to an other one, the ones whose next tile is gone choose again
 	void Update(float fFrame); //fFrame: the seconds of the game in this frame, 0: paused
@@ -156,6 +159,7 @@ private:
 	enum class ESearch { Found, None, TooExpensive, NoMoney };
 	ESearch FindFacility(size_t nGuest, EFacilityType eType, int& nDestination); //a near one that isn't too full, for a price it pays
 	int FindNearest(size_t nGuest, EDestinationType eType, double fMinTemperature = -100, double fMaxDirt = 1) const; //-1: there is no way to any. The temperature and dirt are for the pools
+	int FindShower(size_t nGuest, int nPool) const; //one on the way to this destination, or not far from it. -1: none
 	uint16_t GetDistance(size_t nGuest, int nDestination) const; //in steps, 0xFFFF: no way
 	int GetPriceFor(size_t nGuest, const SFacility& Facility) const; //changing back is free
 	void ChangeMood(size_t nGuest, float fChange);
@@ -171,6 +175,7 @@ private:
 	bool PickTarget(size_t nGuest); //false: it left the map
 	void LookAtPools(size_t nGuest); //it can notice a dirty one while it walks by
 	void LookAround(size_t nGuest); //it can notice that the place is pretty
+	bool IsPoolNear(size_t nGuest, int nPoolID) const;
 	bool ArePoolsSame() const; //there are more open pools, all with the same kind of water
 	void Step(size_t nGuest, int nEdge); //to the next tile over this edge
 	void CountCrowd(); //m_aSurfaceCrowd, and the guests by tiles

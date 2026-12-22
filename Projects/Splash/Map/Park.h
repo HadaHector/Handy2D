@@ -22,6 +22,7 @@ struct SFacility
 	int m_nVisitors = 0; //all the guests that paid here
 	long long m_nIncome = 0; //in cents
 	int m_nInside = 0; //the guests that use it now, counted in every frame
+	bool m_bShownRunning = false; //of a shower, is the water drawn?
 	int m_nDestination = -1; //in the walk map, -1: not made yet
 
 	const SFacilityInfo& GetInfo() const;
@@ -79,6 +80,7 @@ public:
 	void RemoveFacility(int nID) { m_mFacilities.erase(nID); }
 	SFacility* GetFacility(int nID); //nullptr: there is none with this ID (any more)
 	SFacility* FindFacilityAt(IntVec vTile);
+	const SFacility* FindFacilityAt(IntVec vTile) const { return const_cast<CPark*>(this)->FindFacilityAt(vTile); }
 	std::map<int, SFacility>& GetFacilities() { return m_mFacilities; } //by ID
 	const std::map<int, SFacility>& GetFacilities() const { return m_mFacilities; }
 

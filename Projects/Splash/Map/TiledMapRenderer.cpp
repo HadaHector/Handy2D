@@ -22,7 +22,7 @@ namespace
 		if (Sprite.m_sData == "selector" || Sprite.m_sData == "ghost" || nSlot == STileSpriteData::Grid) return Sprite.m_Color;
 		if (nSlot == STileSpriteData::Ground)
 		{
-			if (Sprite.m_sData == "pool") return Tint(150, 150, 150);
+			if (Sprite.m_sData == "pool" || Sprite.m_sData == "poolpart") return Tint(150, 150, 150);
 			if (Sprite.m_sData == "road") return Tint(100, 95, 90);
 			return Tint(150, 80, 110); //the grass gets brown
 		}
@@ -518,7 +518,6 @@ void CTiledMapRenderer::AddSelector(IntVec vTile, SSpriteData Sprite)
 
 void CTiledMapRenderer::AddGhost(IntVec vTile, STileSpriteData::ETileSpriteSlot eSlot, SSpriteData Sprite)
 {
-	assert(m_vGhostPos == IntVec(-1, -1) || m_vGhostPos == vTile);
 	Sprite.m_sData = "ghost";
 	Sprite.m_Color = Color(255, 255, 255, 128);
 	for (std::shared_ptr<CImageSprite>& pSprite : Sprite.m_aSprites)
@@ -526,7 +525,7 @@ void CTiledMapRenderer::AddGhost(IntVec vTile, STileSpriteData::ETileSpriteSlot 
 		pSprite = MakeGhostSprite(*pSprite);
 	}
 	AddSprite(vTile, eSlot, Sprite);
-	m_vGhostPos = vTile;
+	if (m_aGhostTiles.empty() || m_aGhostTiles.back() != vTile) m_aGhostTiles.push_back(vTile);
 }
 
 std::shared_ptr<CImageSprite> CTiledMapRenderer::MakeGhostSprite(CImageSprite& Original)
@@ -563,14 +562,14 @@ void CTiledMapRenderer::ClearGhostTextures()
 
 void CTiledMapRenderer::ClearGhost()
 {
-	if (m_vGhostPos != IntVec(-1, -1))
+	for (const IntVec& vTile : m_aGhostTiles)
 	{
 		for (int i = 0; i < STileSpriteData::LAST; ++i)
 		{
-			RemoveSprites(m_vGhostPos, (STileSpriteData::ETileSpriteSlot)i, "ghost");
+			RemoveSprites(vTile, (STileSpriteData::ETileSpriteSlot)i, "ghost");
 		}
 	}
-	m_vGhostPos = { -1,-1 };
+	m_aGhostTiles.clear();
 }
 
 void CTiledMapRenderer::SetCamera(IntVec vPos, int nRotation)

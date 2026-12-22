@@ -143,6 +143,7 @@ namespace
 		int m_nHeight = 0;
 		int m_nPoolID = 0;
 		int m_nDepth = 0;
+		int m_nLadders = 0, m_nStairs = -1;
 
 		void DefineSchema(CIOSchema& Schema)
 		{
@@ -151,6 +152,8 @@ namespace
 			IO_MEMBER(m_nHeight, "height");
 			IO_MEMBER(m_nPoolID, "pool");
 			IO_MEMBER(m_nDepth, "depth");
+			IO_MEMBER(m_nLadders, "ladders");
+			IO_MEMBER(m_nStairs, "stairs");
 		}
 	};
 
@@ -453,6 +456,8 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 				Saved.m_nHeight = Tile.m_nHeight;
 				Saved.m_nPoolID = Tile.m_nPoolID;
 				Saved.m_nDepth = Tile.m_nDepth;
+				Saved.m_nLadders = Tile.m_nLadders;
+				Saved.m_nStairs = Tile.m_nStairs;
 				Save.m_aPoolTiles.push_back(Saved);
 			}
 			for (const SPipe& Pipe : m_aPipes[nIndex])
@@ -646,7 +651,8 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 	//the tools start again
 	m_bDrawing = false;
 	m_bLandDragged = false;
-	m_nDrawnPool = 0;
+	m_nEditedPool = 0;
+	m_vPoolFrom = { -1,-1 };
 	m_bPipeDragged = false;
 	m_bPipeRouteChanged = true;
 	m_PipeTarget = SPipeCell();
@@ -829,6 +835,8 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		Tile.m_nHeight = Saved.m_nHeight;
 		Tile.m_nPoolID = Saved.m_nPoolID;
 		Tile.m_nDepth = (uint8_t)Saved.m_nDepth;
+		Tile.m_nLadders = (uint8_t)(Saved.m_nLadders & 15);
+		Tile.m_nStairs = Saved.m_nStairs >= 0 && Saved.m_nStairs < 4 ? (int8_t)Saved.m_nStairs : -1;
 		m_aPoolTiles[Saved.m_nY * nWidth + Saved.m_nX].push_back(Tile);
 		pPool->AddTile({ Saved.m_nX, Saved.m_nY });
 		pPool->m_nHeight = Saved.m_nHeight;

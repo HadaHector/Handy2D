@@ -1,5 +1,6 @@
 #pragma once
 #include "Handy2D.h"
+#include <algorithm>
 #include <vector>
 
 class CTiledMap;
@@ -21,14 +22,18 @@ struct SWalkSurface
 	uint8_t m_nLinks = 0; //bit i: the guests can go over edge i
 	uint8_t m_nWaterLinks = 0; //bit i: there is water over edge i, the swimmers can go in
 	int16_t m_aNextLevel[4] = {}; //the level of the surface they get to on the next tile, if there is a link of either kind
+	uint8_t m_nEntries = 0; //bit i: there is a ladder or stairs at edge i, between the water and the land
+	int m_nPoolID = 0; //of the water, 0: this is not a pool
 	uint8_t m_nRegion = 0; //its region in its chunk
 	bool m_bWater = false; //a tile of a pool, m_nLevel is its rim
 	bool m_bSwimming = false; //only in the water: the pool is full, the guests can swim there
+	float m_fWashing = 0; //of a foot-washing pool, how much of their dirt the guests lose
 	bool m_bSunbathing = false; //the guests can lie down here
 	uint8_t m_nWaterDepth = 0; //how far the water is below the rim, in pixels
 
 	bool HasLink(int nEdge) const { return (m_nLinks & (1 << nEdge)) != 0; }
 	bool HasWaterLink(int nEdge) const { return (m_nWaterLinks & (1 << nEdge)) != 0; }
+	bool HasEntry(int nEdge) const { return (m_nEntries & (1 << nEdge)) != 0; }
 	float GetHeight(float u, float v) const; //in levels, at a point of the tile: u and v go from 0 to 1, from corner 0 to corners 1 and 3
 };
 
@@ -36,6 +41,9 @@ struct SWalkSurface
 //A region is a group of surfaces in one chunk that are connected inside the chunk: a short path, a wide road, a plaza, a part of a bridge.
 //The guests can go between regions through portals. Regions are known everywhere by their ID: chunk index * 256 + their index in the chunk.
 static const int s_nWalkChunkSize = 8;
+
+//Getting in or out of a pool without a ladder or stairs is like this many more steps, so the guests look for a ladder that is near
+static const int s_nPlainEdgeCost = 8;
 
 struct SWalkRegion
 {
@@ -76,11 +84,14 @@ enum class EDestinationType
 struct SDestination
 {
 	std::vector<std::pair<IntVec, int>> m_aPlaces;
+	std::vector<uint8_t> m_aCosts; //of the places, at most s_nPlainEdgeCost: the distance starts from this there. Empty: 0 for all of them
 	std::vector<uint16_t> m_aDistance; //by the index of the surface in the whole walk map (CWalkMap::GetSurfaceIndex), 0xFFFF: no way there
 	EDestinationType m_eType = EDestinationType::Unused;
 	int m_nObjectID = 0; //the ID of the facility, pool or machine
 	std::string m_sName; //for the windows
 	double m_fTemperature = 0, m_fDirt = 0; //of the water of a pool
+
+	bool HasEntry() const { return std::find(m_aCosts.begin(), m_aCosts.end(), 0) != m_aCosts.end(); } //has the pool a ladder or stairs that the guests can use?
 };
 
 //Where the guests can walk, made from the map's roads and railings: the surfaces in chunks, their regions and portals,
@@ -108,7 +119,7 @@ public:
 
 	//Returns its index, that stays the same and isn't used again. It has no places yet
 	int AddDestination(EDestinationType eType, int nObjectID, const std::string& sName);
-	void SetDestinationPlaces(int nDestination, const std::vector<std::pair<IntVec, int>>& aPlaces); //surfaces: tile and level
+	void SetDestinationPlaces(int nDestination, const std::vector<std::pair<IntVec, int>>& aPlaces, const std::vector<uint8_t>& aCosts = {}); //surfaces: tile and level
 	void SetDestinationWater(int nDestination, double fTemperature, double fDirt)
 	{
 		if (nDestination < 0) return;

@@ -241,22 +241,28 @@ void CTiledMap::UpdateRoadsAround(IntVec vPos)
 	}
 }
 
-void CTiledMap::SetRoadToBuild(const std::string& sRoadType)
+uint8_t CTiledMap::GetRoadType(const std::string& sRoadType)
 {
 	for (size_t i = 0; i < m_aRoadTypes.size(); ++i)
 	{
-		if (m_aRoadTypes[i].GetName() != sRoadType) continue;
-		m_nRoadToBuild = (uint8_t)i;
-		return;
+		if (m_aRoadTypes[i].GetName() == sRoadType) return (uint8_t)i;
 	}
-	m_nRoadToBuild = (uint8_t)m_aRoadTypes.size();
 	m_aRoadTypes.push_back(TDataLink<CRoadAsset>(sRoadType));
+	return (uint8_t)(m_aRoadTypes.size() - 1);
 }
 
-bool CTiledMap::IsSunbathingRoad(const SRoad& Road) const
+double CTiledMap::GetRoadWashing(const SRoad& Road) const
 {
 	const CRoadAsset* pAsset = Road.m_nRoadType < m_aRoadTypes.size() ? m_aRoadTypes[Road.m_nRoadType].Get() : nullptr;
-	return pAsset && pAsset->IsSunbathing() && Road.m_nSlope == -1;
+	return pAsset ? pAsset->GetWashing() : 0;
+}
+
+bool CTiledMap::IsSunbathingRoad(const SRoad& Road, IntVec vPos) const
+{
+	const CRoadAsset* pAsset = Road.m_nRoadType < m_aRoadTypes.size() ? m_aRoadTypes[Road.m_nRoadType].Get() : nullptr;
+	if (!pAsset || !pAsset->IsSunbathing() || Road.m_nSlope != -1) return false;
+	const SFacility* pFacility = m_Park.FindFacilityAt(vPos);
+	return !pFacility || pFacility->m_nLevel != Road.m_nHeight; //not under a shower
 }
 
 const SRoad* CTiledMap::FindRoad(IntVec vPos, int nEdge, int nHeight) const
@@ -317,7 +323,7 @@ void CTiledMap::UpdateRoads(IntVec vPos)
 	UpdatePipeSprites(vPos); //their posts don't stand on a road
 }
 
-std::vector<SSpriteData> CTiledMap::GetRoadSprites(const SRoad& Road) const
+std::vector<SSpriteData> CTiledMap::GetRoadSprites(const SRoad& Road, IntVec vPos) const
 {
 	std::vector<SSpriteData> aResult;
 	const CRoadAsset* pAsset = Road.m_nRoadType < m_aRoadTypes.size() ? m_aRoadTypes[Road.m_nRoadType].Get() : nullptr;
@@ -339,13 +345,35 @@ std::vector<SSpriteData> CTiledMap::GetRoadSprites(const SRoad& Road) const
 	}
 	else
 	{
+		//It has no border next to a pool either, that is only how it looks: the connections are for walking too.
+		//A corner has no border if there is a road or a pool on all the four tiles around it
+		static const IntVec s_aDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } }; //over edge i
+		auto IsPool = [&](IntVec vTile) { return FindPoolTile(vTile, Road.m_nHeight) != nullptr; };
+		auto IsCovered = [&](IntVec vTile) { return HasFlatRoad(vTile, Road.m_nHeight) || IsPool(vTile); };
+		const bool bBasin = pAsset->GetWashing() > 0; //that is only open to the basins next to it
+		auto IsBasin = [&](IntVec vTile)
+		{
+			const SRoad* pOther = HasFlatRoad(vTile, Road.m_nHeight) ? FindRoad(vTile, 0, Road.m_nHeight) : nullptr;
+			return pOther && pOther->m_nRoadType == Road.m_nRoadType;
+		};
+		bool aOpen[4], aFilled[4];
+		for (int i = 0; i < 4; ++i)
+		{
+			const IntVec vA = s_aDirections[(i + 3) % 4], vB = s_aDirections[i];
+			aOpen[i] = Road.IsConnected(i) || IsPool(vPos + vB);
+			aFilled[i] = IsCovered(vPos + vA) && IsCovered(vPos + vB) && IsCovered(vPos + vA + vB);
+			if (!bBasin) continue;
+			aOpen[i] = IsBasin(vPos + vB);
+			aFilled[i] = IsBasin(vPos + vA) && IsBasin(vPos + vB) && IsBasin(vPos + vA + vB);
+		}
+
 		//one piece for every edge
 		for (int i = 0; i < 4; ++i)
 		{
 			std::vector<std::shared_ptr<CImageSprite>> aSprites;
 			for (int k = 0; k < 4; ++k)
 			{
-				aSprites.push_back(pAsset->GetFlat().MakePiece((i + k) % 4, Road.IsConnected(i), Road.IsFilled(i), Road.IsFilled((i + 1) % 4)));
+				aSprites.push_back(pAsset->GetFlat().MakePiece((i + k) % 4, aOpen[i], aFilled[i], aFilled[(i + 1) % 4]));
 			}
 			aResult.push_back(SSpriteData(aSprites, nSpriteHeight));
 		}
@@ -529,7 +557,7 @@ void CTiledMap::UpdateRoadSprites(IntVec vPos)
 		{
 			m_Renderer.AddSprite(vPos, Support.first, Support.second);
 		}
-		for (const SSpriteData& Sprite : GetRoadSprites(Road))
+		for (const SSpriteData& Sprite : GetRoadSprites(Road, vPos))
 		{
 			m_Renderer.AddSprite(vPos, STileSpriteData::Ground, Sprite);
 		}

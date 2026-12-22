@@ -11,7 +11,8 @@ enum class EFacilityType
 	ChangingRoom,
 	Toilet,
 	Food,
-	Drink
+	Drink,
+	Shower //stands over a path near a pool, some guests wash there before they swim. Always free
 };
 
 ENUM_STRINGS(EFacilityType,
@@ -20,7 +21,8 @@ ENUM_STRINGS(EFacilityType,
 	{ EFacilityType::ChangingRoom, "changing" },
 	{ EFacilityType::Toilet,       "toilet" },
 	{ EFacilityType::Food,         "food" },
-	{ EFacilityType::Drink,        "drink" }
+	{ EFacilityType::Drink,        "drink" },
+	{ EFacilityType::Shower,       "shower" }
 )
 
 //The part of an asset that makes it a facility
@@ -34,6 +36,8 @@ struct SFacilityInfo
 	int m_nCapacity = 1; //how many guests can use it at the same time
 	double m_fUseTime = 1; //seconds
 	bool m_bInside = false; //the guests go inside, they aren't visible while they use it
+
+	bool IsOnPath() const { return m_eType == EFacilityType::Entrance || m_eType == EFacilityType::Shower; } //it stands over a path, and is used there
 
 	void DefineSchema(CIOSchema& Schema)
 	{

@@ -117,10 +117,11 @@ bool CTiledMap::CanPlaceObject(const SPlacedObject& Object, IntVec vPos) const
 
 	if (Object.m_pAsset->IsFacility())
 	{
-		//buildings need flat ground, and an entrance needs a path on it
+		//buildings need flat ground, and an entrance or a shower needs a path on it
 		const int* aHeights = m_aTiles[vPos.y * m_vSize.x + vPos.x].m_aHeights;
 		if (std::count(aHeights, aHeights + 4, aHeights[0]) != 4) return false;
-		if (Object.m_pAsset->GetFacility().m_eType == EFacilityType::Entrance && !HasFlatRoad(vPos, aHeights[0])) return false;
+		if (Object.m_pAsset->GetFacility().IsOnPath() && !HasFlatRoad(vPos, aHeights[0])) return false;
+		if (Object.m_pAsset->GetFacility().m_eType == EFacilityType::Shower && GetRoadWashing(*FindRoad(vPos, 0, aHeights[0])) > 0) return false; //not in a foot-washing pool
 	}
 
 	const EWaterPart eWaterPart = Object.m_pAsset->GetWaterPart();

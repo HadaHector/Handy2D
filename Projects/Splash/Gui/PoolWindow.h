@@ -42,5 +42,6 @@ private:
 	PGuiProgressBar m_aBars[Row_Count];
 	PGuiText m_aPercents[Row_Count];
 	PGuiButton m_pFillButton;
+	PGuiButton m_pBuildButton;
 	std::string m_sFillText; //what is on the button now
 };

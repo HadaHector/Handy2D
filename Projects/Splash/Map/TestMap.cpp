@@ -25,7 +25,7 @@ void CTiledMap::InitTestMap()
 	IntVec vMapSize = { 48,48 };
 	SetSize(vMapSize);
 	m_aTileTypes = { TDataLink<CTileAsset>("grass"), TDataLink<CTileAsset>("sand") };
-	m_aRoadTypes = { TDataLink<CRoadAsset>("path"), TDataLink<CRoadAsset>("sundeck") };
+	m_aRoadTypes = { TDataLink<CRoadAsset>("path"), TDataLink<CRoadAsset>("sundeck"), TDataLink<CRoadAsset>("footbath") };
 	m_aSupportTypes = { TDataLink<CSupportAsset>("wooden"), TDataLink<CSupportAsset>("concrete") };
 	m_aPoolTypes = { TDataLink<CPoolAsset>("testpool") };
 	m_CliffType.SetName("dirt");
@@ -203,7 +203,8 @@ void CTiledMap::InitTestMap()
 		}
 	};
 	//a pool with a sunbathing area around it, X: shallow, O: deep, #: sunbathing
-	auto AddTestPool = [&](IntVec vPos, const std::vector<std::string>& aPool)
+	struct STestPart { IntVec m_vTile; EPoolTool m_ePart; int m_nEdge; };
+	auto AddTestPool = [&](IntVec vPos, const std::vector<std::string>& aPool, const std::vector<STestPart>& aParts = {})
 	{
 		CPool& Pool = CreatePool(0);
 		for (int y = 0; y < (int)aPool.size(); ++y)
@@ -215,6 +216,7 @@ void CTiledMap::InitTestMap()
 				else if (aPool[y][x] != '.') AddPoolTile(Pool, vTile, aPool[y][x] == 'O' ? 1 : 0);
 			}
 		}
+		for (const STestPart& Part : aParts) AddPoolPart(Part.m_vTile, nGround, Part.m_ePart, Part.m_nEdge);
 		Pool.FillAtOnce(GetPoolCapacity(Pool));
 	};
 
@@ -242,7 +244,11 @@ void CTiledMap::InitTestMap()
 		"##XXXXXXXXXX##",
 		"##############",
 		"##############"
-	});
+	}, { { { 30,16 }, EPoolTool::Stairs, 2 }, { { 29,13 }, EPoolTool::Ladder, 3 }, { { 38,13 }, EPoolTool::Ladder, 1 } });
+
+	//its foot-washing pools, at a ladder and the stairs
+	AddTestRoad({ 28,13 }, nGround, -1, 2);
+	AddTestRoad({ 30,17 }, nGround, -1, 2);
 
 	//The wide main streets, one from the south and one from the west. They are narrow at the entrances
 	AddPath({ 23,40 }, { 23,vMapSize.y - 1 });
@@ -290,7 +296,8 @@ void CTiledMap::InitTestMap()
 			{ "changing",{ 19,12 } },{ "changing",{ 20,15 } },{ "changing",{ 25,15 } },{ "changing",{ 25,12 } },{ "changing",{ 32,20 } },
 			{ "toilet",{ 21,12 } },{ "toilet",{ 35,21 } },{ "toilet",{ 15,26 } },{ "toilet",{ 25,29 } },
 			{ "food",{ 28,26 } },{ "food",{ 17,23 } },{ "food",{ 22,31 } },
-			{ "drink",{ 25,20 } },{ "drink",{ 30,26 } },{ "drink",{ 11,20 } },{ "drink",{ 22,18 } }
+			{ "drink",{ 25,20 } },{ "drink",{ 30,26 } },{ "drink",{ 11,20 } },{ "drink",{ 22,18 } },
+			{ "shower",{ 27,14 } },{ "shower",{ 33,18 } }
 		};
 		for (const SPlace& Place : aPlaces)
 		{

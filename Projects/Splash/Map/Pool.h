@@ -38,7 +38,7 @@ public:
 	const std::vector<IntVec>& GetTiles() const { return m_aTiles; }
 	void AddTile(IntVec vPos) { m_aTiles.push_back(vPos); }
 	void RemoveTile(IntVec vPos);
-	bool IsConnectedWithout(IntVec vPos) const; //would the pool stay in one piece without this tile?
+	bool IsConnectedWithout(const std::vector<IntVec>& aRemoved) const; //would the pool stay in one piece without these tiles?
 
 	void StartFilling();
 	void StartDraining();
@@ -56,7 +56,8 @@ public:
 	void Restore(EPoolState eState, const SPoolWater& Water); //after loading
 
 	//The swimmers make the water dirty, the filters clean it. fCleanRate: this much water goes through the filters in a second
-	void UpdateDirt(double fSeconds, int nSwimmers, double fCleanRate);
+	//fSwimmers: how many there are, one who washed before counts less
+	void UpdateDirt(double fSeconds, double fSwimmers, double fCleanRate);
 
 	static const int s_nMinTarget = 15, s_nMaxTarget = 38;
 	static const int s_nComfortable = 25; //in Celsius, warm enough for all the guests

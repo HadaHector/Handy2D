@@ -23,6 +23,13 @@ namespace
 
 	//The balance of the game. The needs go from 0 to 1 in this many seconds
 	const float g_fHungerTime = 420, g_fThirstTime = 260, g_fToiletTime = 500;
+	const float g_fDirtTime = 120; //seconds out of the water until a clean one is completely dirty
+	const float g_fShowerDirt = 0.5f; //only the ones that are dirtier than this take a shower
+	const float g_fShowerChance = 0.6f; //and not all of them, each time before they swim
+	const float g_fAfterShower = 0.1f; //their dirt
+	const int g_nMaxShowerDetour = 12; //in steps
+	const int g_nMaxShowerTries = 3; //seconds they wait for it, then they swim without it
+	const int g_nFootBathDepth = 3; //in pixels, they stand this much lower there
 	const float g_fNeedLevel = 0.6f; //it looks for something from here
 	const float g_fNeedUrgent = 0.85f; //it makes it unhappy from here
 	const float g_fUnhappyMood = 0.25f; //it goes home below this
@@ -34,6 +41,8 @@ namespace
 	const double g_fPrettyScenery = 6; //two trees or six bushes there are pretty
 	const float g_fPrettyChance = 0.05f; //on each tile
 	const float g_fSamePoolsChance = 0.15f; //to say that after a swim
+	const float g_fNoLadderChance = 0.3f; //the same, about the missing ladder
+	const float g_fJumpChance = 0.05f; //to go in at a plain edge on the way to the ladder, on each tile
 
 	//the places to lie on a tile
 	const Vec g_aSunSpots[4] = { { 0.28f,0.28f },{ 0.72f,0.72f },{ 0.72f,0.28f },{ 0.28f,0.72f } };
@@ -56,6 +65,7 @@ namespace
 		case GuestThought_TooExpensive: return "I'm not paying that much!";
 		case GuestThought_EntranceTooExpensive: return "The entrance fee is too high";
 		case GuestThought_TooFull: return "I waited too long here";
+		case GuestThought_NoLadder: return "There is no ladder or stairs in the pool";
 		case GuestThought_NoMoney: return "I'm out of money";
 		case GuestThought_GoodSwim: return "That was a good swim";
 		case GuestThought_SamePools: return "All the pools here are the same";
@@ -112,6 +122,7 @@ void SGuestList::Add(Vec vPos, int nLevel, uint8_t nLook, uint32_t nID)
 	m_aHunger.push_back(0);
 	m_aThirst.push_back(0);
 	m_aToilet.push_back(0);
+	m_aDirt.push_back(1);
 	m_aMood.push_back(0.7f);
 	m_aRetry.push_back(0);
 	m_aThought.push_back(GuestThought_None);
@@ -154,6 +165,7 @@ void SGuestList::Remove(size_t nGuest)
 	RemoveFrom(m_aHunger);
 	RemoveFrom(m_aThirst);
 	RemoveFrom(m_aToilet);
+	RemoveFrom(m_aDirt);
 	RemoveFrom(m_aMood);
 	RemoveFrom(m_aRetry);
 	RemoveFrom(m_aThought);
@@ -195,6 +207,26 @@ int CGuests::FindNearest(size_t nGuest, EDestinationType eType, double fMinTempe
 		nNearest = n;
 	}
 	return nNearest;
+}
+
+int CGuests::FindShower(size_t nGuest, int nPool) const
+{
+	const SDestination& Pool = m_WalkMap.GetDestinations()[nPool];
+	int nBest = -1;
+	int nLeast = GetDistance(nGuest, nPool) + g_nMaxShowerDetour + 1;
+	for (const auto& Item : m_Park.GetFacilities())
+	{
+		const SFacility& Facility = Item.second;
+		if (Facility.GetInfo().m_eType != EFacilityType::Shower || Facility.m_nDestination < 0) continue;
+		const uint16_t nToShower = GetDistance(nGuest, Facility.m_nDestination);
+		const int nIndex = m_WalkMap.GetSurfaceIndex(Facility.m_vTile, Facility.m_nLevel);
+		if (nToShower == g_nFar || nIndex < 0 || nIndex >= (int)Pool.m_aDistance.size() || Pool.m_aDistance[nIndex] == g_nFar) continue;
+		const int nWay = nToShower + Pool.m_aDistance[nIndex] + Facility.m_nInside * 6; //a free one is better
+		if (nWay >= nLeast) continue;
+		nLeast = nWay;
+		nBest = Facility.m_nDestination;
+	}
+	return nBest;
 }
 
 int CGuests::GetPriceFor(size_t nGuest, const SFacility& Facility) const
@@ -379,7 +411,9 @@ void CGuests::PickPlan(size_t nGuest)
 	}
 	else if (m_List.m_aSwimwear[nGuest])
 	{
-		GoTo(nGuest, GuestGoal_Swim, nDestination);
+		const int nShower = m_List.m_aDirt[nGuest] > g_fShowerDirt && Random(0, 1) < g_fShowerChance ? FindShower(nGuest, nDestination) : -1;
+		if (nShower >= 0) GoTo(nGuest, GuestGoal_Shower, nShower);
+		else GoTo(nGuest, GuestGoal_Swim, nDestination);
 		return;
 	}
 	else
@@ -404,6 +438,7 @@ void CGuests::UpdateNeeds(size_t nGuest, float fFrame)
 {
 	if (m_List.m_aRetry[nGuest] > 0) m_List.m_aRetry[nGuest] -= fFrame;
 	if (m_List.m_aGoalTime[nGuest] > 0) m_List.m_aGoalTime[nGuest] -= fFrame;
+	if (m_List.m_aState[nGuest] != GuestState_Swimming) m_List.m_aDirt[nGuest] = (std::min)(m_List.m_aDirt[nGuest] + fFrame / g_fDirtTime, 1.f);
 	if (!m_List.m_aEntered[nGuest]) return;
 	auto Grow = [&](float& fNeed, float fTime)
 	{
@@ -447,6 +482,14 @@ void CGuests::EnterFacility(size_t nGuest)
 	{
 		m_List.m_aState[nGuest] = GuestState_Queueing;
 		m_List.m_aWait[nGuest] = Random(0.8f, 1.2f);
+		if (Info.m_eType == EFacilityType::Shower)
+		{
+			if (++m_List.m_aTries[nGuest] < g_nMaxShowerTries) return;
+			const int nPool = FindNearest(nGuest, EDestinationType::Pool, m_List.m_aColdLimit[nGuest], m_List.m_aDirtLimit[nGuest]);
+			if (nPool >= 0) GoTo(nGuest, GuestGoal_Swim, nPool);
+			else PickGoal(nGuest);
+			return;
+		}
 		if (++m_List.m_aTries[nGuest] < g_nMaxQueueTries) return;
 		Think(nGuest, GuestThought_TooFull, -0.1f);
 		m_List.m_aRetry[nGuest] = 10;
@@ -493,6 +536,9 @@ void CGuests::FinishFacility(size_t nGuest)
 			m_List.m_aThirst[nGuest] = 0;
 			m_List.m_aToilet[nGuest] = (std::min)(m_List.m_aToilet[nGuest] + 0.25f, 1.f);
 			Think(nGuest, GuestThought_GoodDrink, 0.06f);
+			break;
+		case EFacilityType::Shower:
+			m_List.m_aDirt[nGuest] = (std::min)(m_List.m_aDirt[nGuest], g_fAfterShower);
 			break;
 		default:
 			break;
@@ -673,10 +719,24 @@ void CGuests::LookAtPools(size_t nGuest)
 	{
 		const SDestination& Pool = m_WalkMap.GetDestinations()[n];
 		if (Pool.m_eType != EDestinationType::Pool || Pool.m_fDirt <= m_List.m_aDirtLimit[nGuest]) continue;
-		if (GetDistance(nGuest, n) > g_nNoticeDistance) continue;
+		if (Pool.m_aPlaces.empty() || !IsPoolNear(nGuest, Pool.m_nObjectID)) continue; //no places: it isn't open
 		Think(nGuest, GuestThought_DirtyPoolNear, -0.04f);
 		return;
 	}
+}
+
+bool CGuests::IsPoolNear(size_t nGuest, int nPoolID) const
+{
+	const IntVec vTile = GetTile(m_List.m_aPos[nGuest]);
+	for (int y = -g_nNoticeDistance; y <= g_nNoticeDistance; ++y)
+	{
+		for (int x = -g_nNoticeDistance; x <= g_nNoticeDistance; ++x)
+		{
+			const SWalkSurface* pSurface = m_WalkMap.FindSurface(vTile + IntVec(x, y), m_List.m_aLevel[nGuest]);
+			if (pSurface && pSurface->m_nPoolID == nPoolID) return true;
+		}
+	}
+	return false;
 }
 
 bool CGuests::PickTarget(size_t nGuest)
@@ -721,6 +781,7 @@ bool CGuests::PickTarget(size_t nGuest)
 		m_List.m_aSwamLast[nGuest] = 1;
 		if (m_List.m_aPlans[nGuest] > 0) --m_List.m_aPlans[nGuest];
 		if (bTooDirty) Think(nGuest, GuestThought_TooDirty, -0.1f);
+		else if (nPool >= 0 && !m_WalkMap.GetDestinations()[nPool].HasEntry() && Random(0, 1) < g_fNoLadderChance) Think(nGuest, GuestThought_NoLadder, -0.04f);
 		else Think(nGuest, ArePoolsSame() && Random(0, 1) < g_fSamePoolsChance ? GuestThought_SamePools : GuestThought_GoodSwim, 0.08f); //it was still good
 		PickGoal(nGuest);
 		return true;
@@ -739,19 +800,29 @@ bool CGuests::PickTarget(size_t nGuest)
 	const int nDestination = m_List.m_aDestination[nGuest];
 	const uint16_t nHere = GetDistance(nGuest, nDestination);
 	m_List.m_aState[nGuest] = GuestState_Stopped; //unless it goes on below
+	if (eGoal == GuestGoal_Swim && nHere != g_nFar && pSurface->m_nWaterLinks != 0)
+	{
+		//Into the water, at a ladder or stairs if there are any here. At a plain edge if there is no ladder near, or sometimes just so
+		int aEdges[4], aEntries[4];
+		int nEdges = 0, nEntries = 0;
+		for (int i = 0; i < 4; ++i)
+		{
+			const SWalkSurface* pNext = pSurface->HasWaterLink(i) ? m_WalkMap.FindSurface(vTile + g_aWalkDirections[i], pSurface->m_aNextLevel[i]) : nullptr;
+			if (!pNext || pNext->m_nPoolID != m_WalkMap.GetDestinations()[nDestination].m_nObjectID) continue;
+			aEdges[nEdges++] = i;
+			if (pSurface->HasEntry(i)) aEntries[nEntries++] = i;
+		}
+		if (nEntries > 0 || (nEdges > 0 && (nHere >= s_nPlainEdgeCost || Random(0, 1) < g_fJumpChance)))
+		{
+			Step(nGuest, nEntries > 0 ? aEntries[RandomInt(0, nEntries - 1)] : aEdges[RandomInt(0, nEdges - 1)]);
+			return true;
+		}
+	}
 	if (nHere == 0)
 	{
 		if (eGoal == GuestGoal_Leave) return false; //it leaves
 		if (eGoal == GuestGoal_Swim)
 		{
-			//into the water
-			for (int k = 0, nFirst = RandomInt(0, 3); k < 4; ++k)
-			{
-				const int nEdge = (nFirst + k) % 4;
-				if (!pSurface->HasWaterLink(nEdge)) continue;
-				Step(nGuest, nEdge);
-				return true;
-			}
 			PickGoal(nGuest);
 			return true;
 		}
@@ -791,7 +862,13 @@ bool CGuests::PickTarget(size_t nGuest)
 		{
 			if (!pSurface->HasLink(i)) continue;
 			const IntVec vNext = vTile + g_aWalkDirections[i];
-			const uint16_t nNext = GetNextDistance(vNext, pSurface->m_aNextLevel[i]);
+			int nNext = GetNextDistance(vNext, pSurface->m_aNextLevel[i]);
+			if (pSurface->m_bWater && nNext != g_nFar && !pSurface->HasEntry(i))
+			{
+				//climbing out at a plain edge, only if the ladder is farther
+				const SWalkSurface* pNext = m_WalkMap.FindSurface(vNext, pSurface->m_aNextLevel[i]);
+				if (pNext && !pNext->m_bWater) nNext = nNext + s_nPlainEdgeCost < nHere ? nNext : g_nFar;
+			}
 			const int nIndex = m_WalkMap.GetSurfaceIndex(vNext, pSurface->m_aNextLevel[i]);
 			aCrowd[i] = nIndex >= 0 && nIndex < (int)m_aSurfaceCrowd.size() ? m_aSurfaceCrowd[nIndex] : 0;
 			if (nNext < nHere) aCloser[nCloser++] = i;
@@ -872,8 +949,9 @@ void CGuests::Step(size_t nGuest, int nEdge)
 	m_List.m_aDirection[nGuest] = (int8_t)nEdge;
 
 	//A point of the next tile in its lane: somewhere along the way, and to the side by its lane, so the guests don't walk in one line
-	const float fAlong = Random(0.25f, 0.75f);
-	const float fSide = (std::min)((std::max)(0.5f + m_List.m_aLane[nGuest] + Random(-0.1f, 0.1f), 0.15f), 0.85f);
+	float fAlong = Random(0.25f, 0.75f);
+	float fSide = (std::min)((std::max)(0.5f + m_List.m_aLane[nGuest] + Random(-0.1f, 0.1f), 0.15f), 0.85f);
+	if (m_List.m_aGoal[nGuest] == GuestGoal_Shower && GetDistance(nGuest, m_List.m_aDestination[nGuest]) == 1) fAlong = fSide = 0.5f; //right under it
 	m_List.m_aTarget[nGuest] = GetStepPoint(vTile, nEdge, fSide, fAlong);
 	m_List.m_aTargetLevel[nGuest] = pSurface->m_aNextLevel[nEdge];
 }
@@ -894,13 +972,13 @@ void CGuests::CountFacilities()
 	}
 }
 
-std::vector<int> CGuests::CountSwimmers() const
+std::vector<double> CGuests::CountSwimmers() const
 {
-	std::vector<int> aSwimmers(m_WalkMap.GetDestinations().size(), 0);
+	std::vector<double> aSwimmers(m_WalkMap.GetDestinations().size(), 0);
 	for (size_t i = 0; i < m_List.GetCount(); ++i)
 	{
 		const int nPool = m_List.m_aDestination[i];
-		if (m_List.m_aState[i] == GuestState_Swimming && nPool >= 0 && nPool < (int)aSwimmers.size()) ++aSwimmers[nPool];
+		if (m_List.m_aState[i] == GuestState_Swimming && nPool >= 0 && nPool < (int)aSwimmers.size()) aSwimmers[nPool] += m_List.m_aDirt[i];
 	}
 	return aSwimmers;
 }
@@ -1042,6 +1120,8 @@ void CGuests::Update(float fFrame)
 		{
 			vPos = vTarget;
 			m_List.m_aLevel[i] = m_List.m_aTargetLevel[i];
+			const SWalkSurface* pSurface = GetSurface(i);
+			if (pSurface && pSurface->m_fWashing > 0) m_List.m_aDirt[i] = (std::min)(m_List.m_aDirt[i], 1 - pSurface->m_fWashing); //standing there longer doesn't help
 			if (!PickTarget(i)) aLeaving.push_back(i);
 		}
 		else
@@ -1106,6 +1186,7 @@ void CGuests::Show()
 			ePose = GuestPose_Swimming;
 			Sprite.m_nHeight -= pSurface->m_nWaterDepth;
 		}
+		if (pSurface && pSurface->m_fWashing > 0) Sprite.m_nHeight -= g_nFootBathDepth;
 		Sprite.m_nLook = (uint8_t)(ePose * g_nGuestPeople + m_List.m_aLook[i]);
 		Sprite.m_nGuest = m_List.m_aID[i];
 		Sprite.m_bStaff = false; //the list is used again in every frame

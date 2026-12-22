@@ -8,6 +8,7 @@
 #include "Map/TiledMap.h"
 #include "Assets/Asset.h"
 #include "Gui/PoolWindow.h"
+#include "Gui/PoolBuildWindow.h"
 #include "Gui/GuestWindow.h"
 #include "Gui/FacilityWindow.h"
 #include "Gui/Toolbar.h"
@@ -48,7 +49,8 @@ bool CSplashGame::Load()
 	CDataStore::GetInstance().LoadFile("assets/filter.json");
 	CDataStore::GetInstance().LoadFile("assets/path.json");
 	CDataStore::GetInstance().LoadFile("assets/sundeck.json");
-	for (const char* sFacility : { "entrance", "changing", "toilet", "food", "drink" })
+	CDataStore::GetInstance().LoadFile("assets/footbath.json");
+	for (const char* sFacility : { "entrance", "changing", "toilet", "food", "drink", "shower" })
 	{
 		CDataStore::GetInstance().LoadFile(std::string("assets/") + sFacility + ".json");
 	}
@@ -63,6 +65,7 @@ bool CSplashGame::Load()
 	SDLManager::SetClearColor(0, 0, 0, 1);
 	
 	CTexture::LoadTexture("resources/broken.png", "broken", true);
+	CTexture::LoadTexture("resources/facilities/shower_water.png", "showerwater", true);
 	CTexture::LoadTexture("resources/box0.png", "box0");
 	CTexture::LoadTexture("resources/box1.png", "box1");
 	CTexture::LoadTexture("resources/box2.png", "box2");
@@ -133,6 +136,23 @@ void CSplashGame::OpenPoolWindow(int nPoolID)
 		pWindow->SetPosition({ (std::max)(0, (std::min)(vPos.x, vMaxPos.x)), (std::max)(0, (std::min)(vPos.y, vMaxPos.y)) });
 	}
 	m_pGui->GetRootElement()->AddChild(pWindow);
+}
+
+void CSplashGame::OpenPoolBuildWindow()
+{
+	if (!m_pPoolBuildWindow)
+	{
+		//at the bottom of the screen, in the middle
+		m_pPoolBuildWindow = CPoolBuildWindow::Create(m_pTiledMap);
+		const IntVec vMaxPos = m_pGui->GetRect().GetSize() - m_pPoolBuildWindow->GetSize();
+		m_pPoolBuildWindow->SetPosition({ (std::max)(0, vMaxPos.x / 2), (std::max)(0, vMaxPos.y - 20) });
+	}
+	if (!std::static_pointer_cast<CGuiWindow>(m_pPoolBuildWindow)->IsOpen()) m_pGui->GetRootElement()->AddChild(m_pPoolBuildWindow);
+}
+
+void CSplashGame::ClosePoolBuildWindow()
+{
+	if (m_pPoolBuildWindow && std::static_pointer_cast<CGuiWindow>(m_pPoolBuildWindow)->IsOpen()) std::static_pointer_cast<CGuiWindow>(m_pPoolBuildWindow)->Close();
 }
 
 
