@@ -82,7 +82,7 @@ bool CTiledMap::CanPlaceRoad(const SRoad& Road, IntVec vPos) const
 {
 	const int nIndex = vPos.y * m_vSize.x + vPos.x;
 	const STileData& Data = m_aTiles[nIndex];
-	if (Road.m_nHeight < 0) return false;
+	if (Road.m_nHeight < 0 || !CanBuildAt(vPos)) return false;
 	if (GetWaterShape(Data) != Water_Dry && Road.m_nHeight < Data.m_nWaterHeight) return false;
 	for (int i = 0; i < 4; ++i)
 	{
@@ -94,7 +94,22 @@ bool CTiledMap::CanPlaceRoad(const SRoad& Road, IntVec vPos) const
 	{
 		if (Other.m_nHeight == Road.m_nHeight) pOldRoad = &Other;
 	}
-	return IsFree(GetRoadBox(Road, vPos), pOldRoad);
+	return CanPay(GetRoadPrice(Road, vPos)) && IsFree(GetRoadBox(Road, vPos), pOldRoad);
+}
+
+int CTiledMap::GetRoadPrice(const SRoad& Road, IntVec vPos) const
+{
+	const int* aGround = m_aTiles[vPos.y * m_vSize.x + vPos.x].m_aHeights;
+	bool bOnGround = true; //then the supports aren't visible
+	for (int i = 0; i < 4; ++i) bOnGround &= Road.GetCornerHeight(i) == aGround[i];
+
+	for (const SRoad& Other : m_aRoads[vPos.y * m_vSize.x + vPos.x])
+	{
+		if (Other.m_nHeight == Road.m_nHeight && Other.m_nSlope == Road.m_nSlope && Other.m_nRoadType == Road.m_nRoadType
+			&& (bOnGround || Other.m_nSupportType == Road.m_nSupportType)) return 0;
+	}
+	const CRoadAsset* pAsset = Road.m_nRoadType < m_aRoadTypes.size() ? m_aRoadTypes[Road.m_nRoadType].Get() : nullptr;
+	return pAsset ? pAsset->GetBuildPrice() : 0;
 }
 
 SRoad CTiledMap::MakeRaisedRoad(int nLevel, int nDirection) const
@@ -204,6 +219,7 @@ bool CTiledMap::CreateRoad(uint8_t nRoadType, IntVec vPos)
 
 void CTiledMap::AddRoad(const SRoad& Road, IntVec vPos)
 {
+	PayForBuilding(GetRoadPrice(Road, vPos));
 	std::vector<SRoad>& aRoads = m_aRoads[vPos.y * m_vSize.x + vPos.x];
 	aRoads.erase(std::remove_if(aRoads.begin(), aRoads.end(),
 		[&](const SRoad& Other) { return Other.m_nHeight == Road.m_nHeight; }), aRoads.end());
@@ -225,9 +241,22 @@ void CTiledMap::UpdateRoadsAround(IntVec vPos)
 	}
 }
 
-void CTiledMap::SetRoadToBuild(uint8_t nRoadType)
+void CTiledMap::SetRoadToBuild(const std::string& sRoadType)
 {
-	m_nRoadToBuild = nRoadType;
+	for (size_t i = 0; i < m_aRoadTypes.size(); ++i)
+	{
+		if (m_aRoadTypes[i].GetName() != sRoadType) continue;
+		m_nRoadToBuild = (uint8_t)i;
+		return;
+	}
+	m_nRoadToBuild = (uint8_t)m_aRoadTypes.size();
+	m_aRoadTypes.push_back(TDataLink<CRoadAsset>(sRoadType));
+}
+
+bool CTiledMap::IsSunbathingRoad(const SRoad& Road) const
+{
+	const CRoadAsset* pAsset = Road.m_nRoadType < m_aRoadTypes.size() ? m_aRoadTypes[Road.m_nRoadType].Get() : nullptr;
+	return pAsset && pAsset->IsSunbathing() && Road.m_nSlope == -1;
 }
 
 const SRoad* CTiledMap::FindRoad(IntVec vPos, int nEdge, int nHeight) const
@@ -285,6 +314,7 @@ void CTiledMap::UpdateRoads(IntVec vPos)
 		Road.m_nConnections = GetRoadConnections(Road, vPos);
 	}
 	UpdateRoadSprites(vPos);
+	UpdatePipeSprites(vPos); //their posts don't stand on a road
 }
 
 std::vector<SSpriteData> CTiledMap::GetRoadSprites(const SRoad& Road) const

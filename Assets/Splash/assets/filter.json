@@ -1,0 +1,26 @@
+{
+	"filter": {
+		"$type": "CAsset",
+		"buildprice": 400,
+		"destroyprice": 40,
+		"spriteheight": 40,
+		"spriteslot": "object",
+		"sprites": [
+			"resources/facilities/filter.png"
+		],
+		"boxes": [
+			{
+				"x": 0,
+				"y": 0,
+				"bottom": 0,
+				"sizex": 16,
+				"sizey": 16,
+				"height": 24
+			}
+		],
+		"cleanrate": 5,
+		"monthlycost": 150,
+		"lifetime": 2,
+		"repairtime": 30
+	}
+}

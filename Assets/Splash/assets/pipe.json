@@ -1,0 +1,18 @@
+{
+	"pipe": {
+		"$type": "CPipeAsset",
+		"buildprice": 4,
+		"destroyprice": 1,
+		"sides": [
+			{ "image": "resources/pipes/pipe.png", "rect": [0, 0, 64, 64] },
+			{ "image": "resources/pipes/pipe.png", "rect": [64, 0, 64, 64] },
+			{ "image": "resources/pipes/pipe.png", "rect": [128, 0, 64, 64] },
+			{ "image": "resources/pipes/pipe.png", "rect": [192, 0, 64, 64] }
+		],
+		"up": { "image": "resources/pipes/pipe.png", "rect": [256, 0, 64, 64] },
+		"down": { "image": "resources/pipes/pipe.png", "rect": [320, 0, 64, 64] },
+		"joint": { "image": "resources/pipes/pipe.png", "rect": [384, 0, 64, 64] },
+		"post": { "image": "resources/pipes/pipe.png", "rect": [448, 0, 64, 64] },
+		"halfpost": { "image": "resources/pipes/pipe.png", "rect": [512, 0, 64, 64] }
+	}
+}

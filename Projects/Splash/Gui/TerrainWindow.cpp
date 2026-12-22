@@ -22,7 +22,7 @@ void CTerrainWindow::Render()
 	//the water tools don't use them
 	const EInteractionMode eMode = m_pMap->GetInteractionMode();
 	const bool bLand = eMode == EInteraction_LandMove;
-	const bool bBrush = bLand || eMode == EInteraction_GroundPaint;
+	const bool bBrush = bLand || eMode == EInteraction_GroundPaint || eMode == EInteraction_LandOwn;
 	const int nSize = m_pMap->GetBrushSize();
 
 	m_pSize->SetText(std::to_string(nSize) + "x" + std::to_string(nSize));

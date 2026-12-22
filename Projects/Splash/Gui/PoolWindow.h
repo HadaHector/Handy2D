@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include "GuiWindow.h"
 #include "GuiProgressBar.h"
 #include "GuiTabs.h"
@@ -19,6 +20,7 @@ private:
 	void InitContent();
 	void InitOverview(const PGuiElement& pPage);
 	void InitWater(const PGuiElement& pPage);
+	void AddPoolButton(const PGuiElement& pPage, IntVec vPos, const std::string& sText, std::function<void(CPool&)> OnClick);
 	static PGuiText AddText(const PGuiElement& pPage, IntVec vPos, IntVec vSize, EHorizontalAlign eAlign, const std::string& sText = "");
 	static bool NeedsFilling(const CPool& Pool); //the button fills it, otherwise it drains it
 
@@ -28,6 +30,13 @@ private:
 	PGuiMapPreview m_pPreview;
 	PGuiText m_pState;
 	PGuiText m_pTiles;
+	PGuiText m_pProblem;
+	PGuiText m_pTemperature;
+	PGuiText m_pTarget;
+	PGuiText m_pHeaters;
+	PGuiText m_pFilters;
+	PGuiText m_pReplacement;
+	PGuiText m_pWeather;
 	PGuiProgressBar m_aBars[Row_Count];
 	PGuiText m_aPercents[Row_Count];
 	PGuiButton m_pFillButton;

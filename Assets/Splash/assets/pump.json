@@ -1,0 +1,27 @@
+{
+	"pump": {
+		"$type": "CAsset",
+		"buildprice": 150,
+		"destroyprice": 15,
+		"spriteheight": 40,
+		"spriteslot": "object",
+		"sprites": [
+			"resources/facilities/pump.png"
+		],
+		"boxes": [
+			{
+				"x": 0,
+				"y": 0,
+				"bottom": 0,
+				"sizex": 16,
+				"sizey": 16,
+				"height": 16
+			}
+		],
+		"waterpart": "pump",
+		"fillrate": 40,
+		"lifetime": 3,
+		"repairtime": 30,
+		"undergroundsprite": "resources/pipes/pump.png"
+	}
+}

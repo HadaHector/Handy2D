@@ -1,0 +1,18 @@
+{
+	"parkfence": {
+		"$type": "CEdgeAsset",
+		"buildprice": 0,
+		"destroyprice": 0,
+		"spriteheight": 33,
+		"downright": {
+			"level": "resources/parkfence/downright_level.png",
+			"leftup": "resources/parkfence/downright_leftup.png",
+			"rightup": "resources/parkfence/downright_rightup.png"
+		},
+		"downleft": {
+			"level": "resources/parkfence/downleft_level.png",
+			"leftup": "resources/parkfence/downleft_leftup.png",
+			"rightup": "resources/parkfence/downleft_rightup.png"
+		}
+	}
+}

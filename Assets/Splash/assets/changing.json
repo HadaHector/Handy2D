@@ -1,0 +1,30 @@
+{
+	"changing": {
+		"$type": "CAsset",
+		"buildprice": 300,
+		"destroyprice": 30,
+		"spriteheight": 40,
+		"spriteslot": "object",
+		"sprites": [
+			"resources/facilities/changing.png"
+		],
+		"boxes": [
+			{
+				"x": 0,
+				"y": 0,
+				"bottom": 0,
+				"sizex": 16,
+				"sizey": 16,
+				"height": 32
+			}
+		],
+		"facility": {
+			"type": "changing",
+			"name": "Changing room",
+			"price": 100,
+			"capacity": 8,
+			"usetime": 7,
+			"inside": true
+		}
+	}
+}

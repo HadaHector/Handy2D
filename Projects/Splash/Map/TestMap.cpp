@@ -22,14 +22,19 @@ void CTiledMap::InitTestMap()
 	std::default_random_engine e1(r());
 	std::uniform_int_distribution<int> random_4(0, 3);
 
-	IntVec vMapSize = { 20,20 };
+	IntVec vMapSize = { 48,48 };
 	SetSize(vMapSize);
 	m_aTileTypes = { TDataLink<CTileAsset>("grass"), TDataLink<CTileAsset>("sand") };
-	m_aRoadTypes = { TDataLink<CRoadAsset>("path") };
+	m_aRoadTypes = { TDataLink<CRoadAsset>("path"), TDataLink<CRoadAsset>("sundeck") };
 	m_aSupportTypes = { TDataLink<CSupportAsset>("wooden"), TDataLink<CSupportAsset>("concrete") };
 	m_aPoolTypes = { TDataLink<CPoolAsset>("testpool") };
 	m_CliffType.SetName("dirt");
 	m_SelectorType.SetName("selector");
+	m_ParkFence.SetName("parkfence");
+	m_PipeType.SetName("pipe");
+	m_Park.SetSeason(3, 10); //March to October
+	m_Park.SetMoney(500000); //$5000 to start with
+	SetEditing(true); //until everything is there
 
 	for (int y = 0; y < vMapSize.y; ++y)
 	{
@@ -163,6 +168,15 @@ void CTiledMap::InitTestMap()
 		}
 	}
 
+	//more ground below everything, for the pipes
+	const int nRaise = 3;
+	for (STileData& Tile : m_aTiles)
+	{
+		Tile.m_nHeigth += nRaise;
+		for (int& nHeight : Tile.m_aHeights) nHeight += nRaise;
+		if (Tile.m_nWaterHeight > 0) Tile.m_nWaterHeight += nRaise;
+	}
+
 	for (int y = 0; y < vMapSize.y; ++y)
 	{
 		for (int x = 0; x < vMapSize.x; ++x)
@@ -171,74 +185,138 @@ void CTiledMap::InitTestMap()
 		}
 	}
 
-	//a pool with an island and some corners, X: shallow, O: deep
+	const int nGround = 3 + nRaise;
+	m_nRoadLevel = nGround + 2;
+	auto AddTestRoad = [this](IntVec vPos, int nHeight, int nSlope = -1, uint8_t nRoadType = 0)
 	{
-		const std::vector<std::string> aPool = {
-			"XXXOOO",
-			"XXXOOO",
-			"XX.XOO",
-			"XXXX..",
-			"..X..."
-		};
+		SRoad Road;
+		Road.m_nHeight = nHeight;
+		Road.m_nSlope = nSlope;
+		Road.m_nRoadType = nRoadType;
+		AddRoad(Road, vPos);
+	};
+	auto AddPath = [&](IntVec vFrom, IntVec vTo)
+	{
+		for (int y = vFrom.y; y <= vTo.y; ++y)
+		{
+			for (int x = vFrom.x; x <= vTo.x; ++x) AddTestRoad({ x,y }, nGround);
+		}
+	};
+	//a pool with a sunbathing area around it, X: shallow, O: deep, #: sunbathing
+	auto AddTestPool = [&](IntVec vPos, const std::vector<std::string>& aPool)
+	{
 		CPool& Pool = CreatePool(0);
 		for (int y = 0; y < (int)aPool.size(); ++y)
 		{
 			for (int x = 0; x < (int)aPool[y].size(); ++x)
 			{
-				if (aPool[y][x] != '.') AddPoolTile(Pool, { x + 6, y + 1 }, aPool[y][x] == 'O' ? 1 : 0);
+				const IntVec vTile = vPos + IntVec(x, y);
+				if (aPool[y][x] == '#') AddTestRoad(vTile, nGround, -1, 1);
+				else if (aPool[y][x] != '.') AddPoolTile(Pool, vTile, aPool[y][x] == 'O' ? 1 : 0);
 			}
 		}
 		Pool.FillAtOnce(GetPoolCapacity(Pool));
-	}
+	};
+
+	//the small pool with an island and some corners
+	AddTestPool({ 8,9 }, {
+		"##########",
+		"##########",
+		"##XXXOOO##",
+		"##XXXOOO##",
+		"##XX.XOO##",
+		"##XXXX..##",
+		"####X#####",
+		"##########"
+	});
+	//the large one
+	AddTestPool({ 27,8 }, {
+		"##############",
+		"####.#.##.####",
+		"##XXXXXXXXXX##",
+		"##XXXXXXXXXX##",
+		"##XXOOOOOOXX##",
+		"##XXOOOOOOXX##",
+		"##XXOOOOOOXX##",
+		"##XXXXXXXXXX##",
+		"##XXXXXXXXXX##",
+		"##############",
+		"##############"
+	});
+
+	//The wide main streets, one from the south and one from the west. They are narrow at the entrances
+	AddPath({ 23,40 }, { 23,vMapSize.y - 1 });
+	AddPath({ 23,10 }, { 24,39 });
+	AddPath({ 0,24 }, { 6,24 });
+	AddPath({ 7,24 }, { 40,25 });
+	//to the pools
+	AddPath({ 18,13 }, { 22,14 });
+	AddPath({ 12,17 }, { 13,23 });
+	AddPath({ 25,13 }, { 26,14 });
+	AddPath({ 33,19 }, { 34,23 });
 
 	//a road in the shape of an 8, it crosses itself with a bridge
 	{
-		const int nGround = 3;
-		const int nFrom = 6, nMiddle = 11, nTo = 16;
-
-		auto AddTestRoad = [this](IntVec vPos, int nHeight, int nSlope = -1)
-		{
-			SRoad Road;
-			Road.m_nHeight = nHeight;
-			Road.m_nSlope = nSlope;
-			AddRoad(Road, vPos);
-		};
+		const IntVec vFrom = { 28,30 }, vMiddle = { 33,35 }, vTo = { 38,40 };
 
 		//everything on the ground: the two loops, and the way under the bridge
-		for (int i = nFrom; i <= nMiddle; ++i)
+		for (int i = 0; i <= 5; ++i)
 		{
-			AddTestRoad({ i,nFrom }, nGround);
-			AddTestRoad({ nFrom,i }, nGround);
+			AddTestRoad(vFrom + IntVec(i, 0), nGround);
+			AddTestRoad(vFrom + IntVec(0, i), nGround);
+			AddTestRoad(vTo - IntVec(i, 0), nGround);
+			AddTestRoad(vTo - IntVec(0, i), nGround);
 		}
-		for (int i = nMiddle; i <= nTo; ++i)
-		{
-			AddTestRoad({ i,nTo }, nGround);
-			AddTestRoad({ nTo,i }, nGround);
-		}
-		for (int y = nFrom; y <= nTo; ++y)
-		{
-			AddTestRoad({ nMiddle,y }, nGround);
-		}
+		AddPath({ vMiddle.x,vFrom.y }, { vMiddle.x,vTo.y });
 
 		//the bridge: three levels up, three flat tiles, and down again
 		for (int i = 0; i < 3; ++i)
 		{
-			AddTestRoad({ nFrom + 1 + i,nMiddle }, nGround + i, 1);
-			AddTestRoad({ nMiddle - 1 + i,nMiddle }, nGround + 3);
-			AddTestRoad({ nTo - 1 - i,nMiddle }, nGround + i, 3);
+			AddTestRoad({ vFrom.x + 1 + i,vMiddle.y }, nGround + i, 1);
+			AddTestRoad({ vMiddle.x - 1 + i,vMiddle.y }, nGround + 3);
+			AddTestRoad({ vTo.x - 1 - i,vMiddle.y }, nGround + i, 3);
 		}
 
-		//two ways out of the map: from the left side of the upper loop, and down from the lower loop
-		for (int x = 0; x < nFrom; ++x) AddTestRoad({ x,nMiddle }, nGround);
-		for (int y = nTo + 1; y < vMapSize.y; ++y) AddTestRoad({ nTo,y }, nGround);
-
-		//places for the guests to go to: two corners, and the top of the bridge
-		AddDestination({ { { nFrom,nFrom }, nGround } });
-		AddDestination({ { { nTo,nTo }, nGround } });
-		AddDestination({ { { nMiddle,nMiddle }, nGround + 3 } });
+		//to the main streets
+		AddPath({ 25,vMiddle.y }, { 27,vMiddle.y });
+		AddPath({ vMiddle.x,26 }, { vMiddle.x,29 });
 	}
-	
 
-	
-	SetGuestArrivalRate(1);
+	//what the guests need, next to the streets
+	{
+		struct SPlace { const char* m_sAsset; IntVec m_vTile; };
+		const SPlace aPlaces[] = {
+			{ "entrance",{ 23,43 } },{ "entrance",{ 3,24 } },
+			{ "changing",{ 19,12 } },{ "changing",{ 20,15 } },{ "changing",{ 25,15 } },{ "changing",{ 25,12 } },{ "changing",{ 32,20 } },
+			{ "toilet",{ 21,12 } },{ "toilet",{ 35,21 } },{ "toilet",{ 15,26 } },{ "toilet",{ 25,29 } },
+			{ "food",{ 28,26 } },{ "food",{ 17,23 } },{ "food",{ 22,31 } },
+			{ "drink",{ 25,20 } },{ "drink",{ 30,26 } },{ "drink",{ 11,20 } },{ "drink",{ 22,18 } }
+		};
+		for (const SPlace& Place : aPlaces)
+		{
+			CreateObject(CDataStore::GetInstance().Get<CAsset>(Place.m_sAsset), Place.m_vTile);
+		}
+	}
+
+	//The land of the park, up to the two entrances. One corner is missing
+	std::vector<IntVec> aLand;
+	for (int y = 6; y <= 42; ++y)
+	{
+		for (int x = 4; x <= 43; ++x)
+		{
+			if (x < 41 || y < 28) aLand.push_back({ x,y });
+		}
+	}
+	SetOwned(aLand, true);
+
+	//The water comes in from the north. The pump of the small pool is on its island, the large pool has only places for a pump, a heater and a filter
+	CreateObject(CDataStore::GetInstance().Get<CAsset>("intake"), { 18,5 });
+	CreateObject(CDataStore::GetInstance().Get<CAsset>("pump"), { 12,13 });
+	CreateObject(CDataStore::GetInstance().Get<CAsset>("heater"), { 14,14 });
+	CreateObject(CDataStore::GetInstance().Get<CAsset>("filter"), { 15,14 });
+	BuildPipes({ { 18,5 }, nGround - 1 }, { { 12,13 }, nGround - 1 });
+	SetEditing(false);
+
+	m_Renderer.LookAt({ { 25,22 } }, nGround);
+	SetGuestArrivalRate(0.5f);
 }

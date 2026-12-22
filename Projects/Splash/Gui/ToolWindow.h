@@ -11,6 +11,7 @@ struct SToolOption
 	std::string m_sName;
 	std::string m_sIcon; //26x26
 	std::function<void()> m_Select; //makes this the current tool of the map
+	bool m_bEditorOnly = false; //hidden when a level is played, these are the last ones in their window
 };
 
 //A window with the options of a tool. Closing it puts the tool away.

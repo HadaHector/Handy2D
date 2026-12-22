@@ -81,6 +81,10 @@ bool CTiledMap::IsFree(const SBox& Box, const SRoad* pIgnoredRoad, const SPoolTi
 				const CPool* pPool = GetPool(Tile.m_nPoolID);
 				if (pPool && &Tile != pIgnoredPool && Box.Overlaps(GetPoolBox(Tile, pPool->GetPoolType(), { x,y }))) return false;
 			}
+			for (const SPipe& Pipe : m_aPipes[nIndex])
+			{
+				if (Box.Overlaps(GetPipeBox({ { x,y }, Pipe.m_nLevel }))) return false;
+			}
 		}
 	}
 	return true;
@@ -94,6 +98,12 @@ SPlacedObject CTiledMap::MakeObject(const CAsset* pAsset, IntVec vPos, int nRota
 	Object.m_nHeight = bSmallObject ? GetQuarterHeight(vPos, nCorner) : GetMiddleHeight(vPos);
 	Object.m_nCorner = bSmallObject ? (uint8_t)nCorner : 0;
 	Object.m_nRotation = (uint8_t)nRotation;
+	if (pAsset->GetFacility().m_eType == EFacilityType::Entrance)
+	{
+		//over the path: 0 if that goes along x, 1 along y
+		const SRoad* pRoad = FindRoad(vPos, 0, Object.m_nHeight / 16);
+		Object.m_nRotation = pRoad && (pRoad->IsConnected(0) || pRoad->IsConnected(2)) && !(pRoad->IsConnected(1) && pRoad->IsConnected(3)) ? 1 : 0;
+	}
 	return Object;
 }
 
@@ -101,8 +111,36 @@ bool CTiledMap::CanPlaceObject(const SPlacedObject& Object, IntVec vPos) const
 {
 	const STileSpriteData::ETileSpriteSlot eSlot = Object.m_pAsset->GetSpriteSlot();
 	if (eSlot != STileSpriteData::SmallObject0 && eSlot != STileSpriteData::Object) return false; //todo others
+	if (!CanBuildAt(vPos) || !CanPay(Object.m_pAsset->GetBuildPrice())) return false;
 
 	if (IsInWater(Object, m_aTiles[vPos.y * m_vSize.x + vPos.x])) return false;
+
+	if (Object.m_pAsset->IsFacility())
+	{
+		//buildings need flat ground, and an entrance needs a path on it
+		const int* aHeights = m_aTiles[vPos.y * m_vSize.x + vPos.x].m_aHeights;
+		if (std::count(aHeights, aHeights + 4, aHeights[0]) != 4) return false;
+		if (Object.m_pAsset->GetFacility().m_eType == EFacilityType::Entrance && !HasFlatRoad(vPos, aHeights[0])) return false;
+	}
+
+	const EWaterPart eWaterPart = Object.m_pAsset->GetWaterPart();
+	if (eWaterPart != EWaterPart::None)
+	{
+		//flat ground, and a place below it. The end of a pipe can be there already
+		const int* aHeights = m_aTiles[vPos.y * m_vSize.x + vPos.x].m_aHeights;
+		if (std::count(aHeights, aHeights + 4, aHeights[0]) != 4) return false;
+		const SPipeCell Cell(vPos, aHeights[0] - 1);
+		const SPipe* pPipe = FindPipe(Cell);
+		if (pPipe ? pPipe->m_pPart != nullptr : !CanPlacePipe(Cell)) return false;
+	}
+	if (eWaterPart == EWaterPart::Pump || Object.m_pAsset->IsPoolDevice())
+	{
+		//next to a pool, at the height of its rim
+		const int* aHeights = m_aTiles[vPos.y * m_vSize.x + vPos.x].m_aHeights;
+		if (std::count(aHeights, aHeights + 4, aHeights[0]) != 4) return false;
+		if (std::none_of(g_aWalkDirections, g_aWalkDirections + 4,
+			[&](const IntVec& vDirection) { return FindPoolTile(vPos + vDirection, aHeights[0]) != nullptr; })) return false;
+	}
 
 	for (const SBox& Box : GetObjectBoxes(Object, vPos))
 	{
@@ -132,9 +170,27 @@ bool CTiledMap::CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation, i
 
 	const SPlacedObject Object = MakeObject(pAsset, vPos, nRotation, nCorner);
 	if (!CanPlaceObject(Object, vPos)) return false;
+	PayForBuilding(pAsset->GetBuildPrice());
 
+	if (pAsset->IsFacility())
+	{
+		m_Park.AddFacility(pAsset, vPos, Object.m_nHeight / 16);
+		MarkWalkChanged(vPos); //the way to it is made with the walk map
+	}
+	if (pAsset->IsMachine())
+	{
+		m_Park.AddMachine(pAsset, vPos, Object.m_nHeight / 16);
+		MarkWalkChanged(vPos); //the same for the mechanics
+	}
 	m_aObjects[vPos.y * m_vSize.x + vPos.x].push_back(Object);
 	m_Renderer.AddSprite(vPos, GetObjectSlot(Object), GetObjectSprite(Object));
+	if (pAsset->GetFacility().m_eType == EFacilityType::Entrance) UpdateFencesAround(vPos); //it opens there
+	if (pAsset->GetWaterPart() != EWaterPart::None)
+	{
+		AddWaterPart(Object, vPos);
+		UpdatePipesAround(vPos);
+		if (pAsset->GetWaterPart() == EWaterPart::Intake) AddOutsidePipe({ vPos, Object.m_nHeight / 16 - 1 });
+	}
 	return true;
 }
 
@@ -155,8 +211,13 @@ SSpriteData CTiledMap::GetEdgeSprite(const CEdgeAsset& Asset, int nEdge, const S
 	return Sprite;
 }
 
-bool CTiledMap::CanPlaceEdge(int nEdge, const STileData& Surface) const
+bool CTiledMap::CanPlaceEdge(IntVec vPos, int nEdge, const STileData& Surface) const
 {
+	if (!CanBuildAt(vPos)) return false;
+	//the fence of the park is already there on the ground
+	const int* aGround = m_aTiles[vPos.y * m_vSize.x + vPos.x].m_aHeights;
+	const int nOther = (nEdge + 1) % 4;
+	if (IsFenceAt(vPos, nEdge) && Surface.m_aHeights[nEdge] == aGround[nEdge] && Surface.m_aHeights[nOther] == aGround[nOther]) return false;
 	return (std::min)(Surface.m_aHeights[nEdge], Surface.m_aHeights[(nEdge + 1) % 4]) >= Surface.m_nWaterHeight;
 }
 
@@ -264,13 +325,26 @@ void CTiledMap::RemoveLooseEdges(IntVec vPos)
 		aEdges.erase(aEdges.begin() + i);
 		std::vector<SSpriteData>& aSprites = m_Renderer.GetTileData(vPos).m_aSprites[STileSpriteData::Side0 + Edge.m_nEdge];
 		aSprites.erase(std::remove_if(aSprites.begin(), aSprites.end(),
-			[&](const SSpriteData& Sprite) { return Sprite.m_sData != "road" && Sprite.m_nSortHeight == Edge.m_nHeight * 16; }), aSprites.end());
+			[&](const SSpriteData& Sprite) { return Sprite.m_sData != "road" && Sprite.m_sData != "parkfence" && Sprite.m_nSortHeight == Edge.m_nHeight * 16; }), aSprites.end());
 	}
+}
+
+int CTiledMap::GetEdgePrice(const CEdgeAsset& Asset, IntVec vPos, int nEdge, const STileData& Surface) const
+{
+	const int nFirst = Surface.m_aHeights[nEdge], nSecond = Surface.m_aHeights[(nEdge + 1) % 4];
+	for (const SPlacedEdge& Edge : m_aEdges[vPos.y * m_vSize.x + vPos.x])
+	{
+		if (Edge.m_pAsset == &Asset && Edge.m_nEdge == nEdge && Edge.GetFirstHeight() == nFirst && Edge.GetSecondHeight() == nSecond) return 0;
+	}
+	return Asset.GetBuildPrice();
 }
 
 bool CTiledMap::CreateEdge(const CEdgeAsset* pAsset, IntVec vPos, int nEdge, const STileData& Surface)
 {
-	if (!pAsset || !CanPlaceEdge(nEdge, Surface)) return false;
+	if (!pAsset || !CanPlaceEdge(vPos, nEdge, Surface)) return false;
+	const int nPrice = GetEdgePrice(*pAsset, vPos, nEdge, Surface);
+	if (!CanPay(nPrice)) return false;
+	PayForBuilding(nPrice);
 	MarkWalkChanged(vPos);
 
 	const SSpriteData Sprite = GetEdgeSprite(*pAsset, nEdge, Surface);
@@ -290,7 +364,7 @@ bool CTiledMap::CreateEdge(const CEdgeAsset* pAsset, IntVec vPos, int nEdge, con
 
 	std::vector<SSpriteData>& aOldSprites = m_Renderer.GetTileData(vPos).m_aSprites[eSlot];
 	aOldSprites.erase(std::remove_if(aOldSprites.begin(), aOldSprites.end(),
-		[&](const SSpriteData& Other) { return Other.m_sData != "road" && Other.m_nSortHeight == nLower * 16; }), aOldSprites.end());
+		[&](const SSpriteData& Other) { return Other.m_sData != "road" && Other.m_sData != "parkfence" && Other.m_nSortHeight == nLower * 16; }), aOldSprites.end());
 
 	m_Renderer.AddSprite(vPos, eSlot, Sprite);
 	UpdateRoadSprites(vPos); //a road doesn't need its own railing there
@@ -309,4 +383,70 @@ bool CTiledMap::IsRailingAt(IntVec vPos, int nEdge, int nFirst, int nSecond) con
 		if (Edge.m_nEdge == nEdge && Edge.GetFirstHeight() == nFirst && Edge.GetSecondHeight() == nSecond) return true;
 	}
 	return false;
+}
+
+void CTiledMap::SetOwned(const std::vector<IntVec>& aTiles, bool bOwned)
+{
+	std::vector<IntVec> aChanged;
+	for (const IntVec& vTile : aTiles)
+	{
+		STileData& Data = GetTileData(vTile);
+		if (Data.m_bOwned == bOwned) continue;
+		Data.m_bOwned = bOwned;
+		aChanged.push_back(vTile);
+	}
+	for (const IntVec& vTile : aChanged) UpdateFencesAround(vTile);
+}
+
+bool CTiledMap::IsOwned(IntVec vPos) const
+{
+	return vPos.x >= 0 && vPos.x < m_vSize.x && vPos.y >= 0 && vPos.y < m_vSize.y && m_aTiles[vPos.y * m_vSize.x + vPos.x].m_bOwned;
+}
+
+bool CTiledMap::IsFenceAt(IntVec vPos, int nEdge) const
+{
+	const IntVec vNext = vPos + g_aWalkDirections[nEdge];
+	const bool bOwned = IsOwned(vPos);
+	if (bOwned == IsOwned(vNext)) return false;
+
+	//an entrance on the outer tile opens it, in the direction of its path. 0: edges 1 and 3, 1: edges 0 and 2
+	const IntVec vOuter = bOwned ? vNext : vPos;
+	if (vOuter.x < 0 || vOuter.x >= m_vSize.x || vOuter.y < 0 || vOuter.y >= m_vSize.y) return true;
+	for (const SPlacedObject& Object : m_aObjects[vOuter.y * m_vSize.x + vOuter.x])
+	{
+		if (Object.m_pAsset->GetFacility().m_eType == EFacilityType::Entrance && Object.m_nRotation % 2 != nEdge % 2) return false;
+	}
+	return true;
+}
+
+bool CTiledMap::IsWayClosed(IntVec vPos, int nEdge, int nFirst, int nSecond) const
+{
+	return IsFenceAt(vPos, nEdge) || IsRailingAt(vPos, nEdge, nFirst, nSecond)
+		|| IsRailingAt(vPos + g_aWalkDirections[nEdge], (nEdge + 2) % 4, nSecond, nFirst);
+}
+
+void CTiledMap::UpdateFence(IntVec vPos)
+{
+	const CEdgeAsset* pAsset = m_ParkFence.Get();
+	for (int i = 0; i < 4; ++i)
+	{
+		//on the inner tile
+		const STileSpriteData::ETileSpriteSlot eSlot = (STileSpriteData::ETileSpriteSlot)(STileSpriteData::Side0 + i);
+		m_Renderer.RemoveSprites(vPos, eSlot, "parkfence");
+		if (!pAsset || !IsOwned(vPos) || !IsFenceAt(vPos, i)) continue;
+		SSpriteData Sprite = GetEdgeSprite(*pAsset, i, GetTileData(vPos));
+		Sprite.m_sData = "parkfence";
+		m_Renderer.AddSprite(vPos, eSlot, Sprite);
+	}
+}
+
+void CTiledMap::UpdateFencesAround(IntVec vPos)
+{
+	for (const IntVec& vOffset : { IntVec(0,0), IntVec(0,-1), IntVec(1,0), IntVec(0,1), IntVec(-1,0) })
+	{
+		const IntVec vTile = vPos + vOffset;
+		if (vTile.x < 0 || vTile.x >= m_vSize.x || vTile.y < 0 || vTile.y >= m_vSize.y) continue;
+		UpdateFence(vTile);
+		MarkWalkChanged(vTile);
+	}
 }

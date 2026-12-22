@@ -7,17 +7,28 @@ class CTiledMap;
 //the next tile over edge i of a tile
 extern const IntVec g_aWalkDirections[4];
 
-//Where guests can walk: one surface for every road of a tile (roads and floors are the same), with its links to the next tiles.
-//It is made from the roads and railings (CWalkMap::Update), the guests never look at the roads themselves.
+//A point of the next tile over this edge. fSide: across the way, from left to right, fAlong: along it, both from 0 to 1.
+//From a point inside this tile the way goes over the shared edge only, not through a third tile
+Vec GetStepPoint(IntVec vTile, int nEdge, float fSide, float fAlong);
+
+//Where guests can walk: one surface for every road of a tile (roads and floors are the same) and for every tile of a pool, with its links
+//to the next tiles. The links lead out of the water but never into it, so no way goes through a pool. Going in is a link of its own kind.
+//It is made from the roads, pools and railings (CWalkMap::Update), the guests never look at the roads themselves.
 struct SWalkSurface
 {
 	int16_t m_nLevel = 0; //the m_nHeight of the road: its level, the lower end on a slope
 	int8_t m_nSlope = -1; //-1: flat, 0-3: the edge it goes up to
 	uint8_t m_nLinks = 0; //bit i: the guests can go over edge i
-	int16_t m_aNextLevel[4] = {}; //the level of the surface they get to on the next tile, if there is a link
+	uint8_t m_nWaterLinks = 0; //bit i: there is water over edge i, the swimmers can go in
+	int16_t m_aNextLevel[4] = {}; //the level of the surface they get to on the next tile, if there is a link of either kind
 	uint8_t m_nRegion = 0; //its region in its chunk
+	bool m_bWater = false; //a tile of a pool, m_nLevel is its rim
+	bool m_bSwimming = false; //only in the water: the pool is full, the guests can swim there
+	bool m_bSunbathing = false; //the guests can lie down here
+	uint8_t m_nWaterDepth = 0; //how far the water is below the rim, in pixels
 
 	bool HasLink(int nEdge) const { return (m_nLinks & (1 << nEdge)) != 0; }
+	bool HasWaterLink(int nEdge) const { return (m_nWaterLinks & (1 << nEdge)) != 0; }
 	float GetHeight(float u, float v) const; //in levels, at a point of the tile: u and v go from 0 to 1, from corner 0 to corners 1 and 3
 };
 
@@ -50,13 +61,26 @@ struct SPortal
 	int m_nRegionA = 0, m_nRegionB = 0; //IDs
 };
 
+enum class EDestinationType
+{
+	Unused, //what it was is gone
+	Exit, //the exits of the map: the guests only go there to leave
+	Facility,
+	Pool,
+	SunArea, //every place for sunbathing
+	Machine //the pumps, heaters and filters, only the staff goes there
+};
+
 //A place the guests can go to: one or more surfaces (tile and level).
 //Its distance field says for every surface of the walk map how many steps it is from there, so a guest only looks at the tiles next to it.
 struct SDestination
 {
 	std::vector<std::pair<IntVec, int>> m_aPlaces;
 	std::vector<uint16_t> m_aDistance; //by the index of the surface in the whole walk map (CWalkMap::GetSurfaceIndex), 0xFFFF: no way there
-	bool m_bExit = false; //the exits of the map: the guests only go there to leave
+	EDestinationType m_eType = EDestinationType::Unused;
+	int m_nObjectID = 0; //the ID of the facility, pool or machine
+	std::string m_sName; //for the windows
+	double m_fTemperature = 0, m_fDirt = 0; //of the water of a pool
 };
 
 //Where the guests can walk, made from the map's roads and railings: the surfaces in chunks, their regions and portals,
@@ -81,7 +105,17 @@ public:
 	const std::vector<SWalkChunk>& GetChunks() const { return m_aChunks; }
 	const std::vector<SPortal>& GetPortals() const { return m_aPortals; }
 
-	int AddDestination(const std::vector<std::pair<IntVec, int>>& aPlaces); //surfaces: tile and level. Returns its index
+	//Returns its index, that stays the same and isn't used again. It has no places yet
+	int AddDestination(EDestinationType eType, int nObjectID, const std::string& sName);
+	void SetDestinationPlaces(int nDestination, const std::vector<std::pair<IntVec, int>>& aPlaces); //surfaces: tile and level
+	void SetDestinationWater(int nDestination, double fTemperature, double fDirt)
+	{
+		if (nDestination < 0) return;
+		m_aDestinations[nDestination].m_fTemperature = fTemperature;
+		m_aDestinations[nDestination].m_fDirt = fDirt;
+	}
+	void RemoveDestination(int nDestination); //it becomes unused
+	void ClearDestinations();
 	const std::vector<SDestination>& GetDestinations() const { return m_aDestinations; }
 	int GetExitDestination() const { return m_nExitDestination; } //-1: before the first update
 private:

@@ -13,7 +13,7 @@
 template <class T>
 const void* IOTypeTag()
 {
-	static const char Tag = 0;
+	static char Tag = 0; //not const: the linker merges equal constants in Release, then the types would have the same address
 	return &Tag;
 }
 

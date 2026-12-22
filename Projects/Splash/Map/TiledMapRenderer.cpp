@@ -14,16 +14,33 @@ namespace
 {
 	const int g_nMinZoom = -2;
 	const int g_nMaxZoom = 1;
+
+	//how the things that aren't pipes look in the underground view
+	Color GetUndergroundColor(const SSpriteData& Sprite, int nSlot)
+	{
+		auto Tint = [&](int r, int g, int b) { return Color((unsigned char)(Sprite.m_Color.r * r / 255), (unsigned char)(Sprite.m_Color.g * g / 255), (unsigned char)(Sprite.m_Color.b * b / 255), Sprite.m_Color.a); };
+		if (Sprite.m_sData == "selector" || Sprite.m_sData == "ghost" || nSlot == STileSpriteData::Grid) return Sprite.m_Color;
+		if (nSlot == STileSpriteData::Ground)
+		{
+			if (Sprite.m_sData == "pool") return Tint(150, 150, 150);
+			if (Sprite.m_sData == "road") return Tint(100, 95, 90);
+			return Tint(150, 80, 110); //the grass gets brown
+		}
+		if (nSlot >= STileSpriteData::Cliff0 && nSlot <= STileSpriteData::Cliff3) return Tint(110, 105, 100);
+		Color Faint = Sprite.m_Color;
+		Faint.a = 60;
+		return Faint;
+	}
 }
 
 namespace
 {
 	std::vector<STileSpriteData::ETileSpriteSlot> g_aSlotRenderOrder[4] =
 	{
-		{ STileSpriteData::Cliff3, STileSpriteData::Cliff0, STileSpriteData::Cliff2, STileSpriteData::Cliff1, STileSpriteData::Ground, STileSpriteData::Side3, STileSpriteData::Side0, STileSpriteData::Support0, STileSpriteData::SmallObject0, STileSpriteData::SmallObject3, STileSpriteData::Support3, STileSpriteData::Support1, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Guest, STileSpriteData::SmallObject1, STileSpriteData::SmallObject2, STileSpriteData::Support2, STileSpriteData::Side2, STileSpriteData::Side1 },
-		{ STileSpriteData::Cliff2, STileSpriteData::Cliff3, STileSpriteData::Cliff1, STileSpriteData::Cliff0, STileSpriteData::Ground, STileSpriteData::Side2, STileSpriteData::Side3, STileSpriteData::Support3, STileSpriteData::SmallObject3, STileSpriteData::SmallObject2, STileSpriteData::Support2, STileSpriteData::Support0, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Guest, STileSpriteData::SmallObject0, STileSpriteData::SmallObject1, STileSpriteData::Support1, STileSpriteData::Side1, STileSpriteData::Side0 },
-		{ STileSpriteData::Cliff1, STileSpriteData::Cliff2, STileSpriteData::Cliff0, STileSpriteData::Cliff3, STileSpriteData::Ground, STileSpriteData::Side1, STileSpriteData::Side2, STileSpriteData::Support2, STileSpriteData::SmallObject2, STileSpriteData::SmallObject1, STileSpriteData::Support1, STileSpriteData::Support3, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Guest, STileSpriteData::SmallObject3, STileSpriteData::SmallObject0, STileSpriteData::Support0, STileSpriteData::Side0, STileSpriteData::Side3 },
-		{ STileSpriteData::Cliff0, STileSpriteData::Cliff1, STileSpriteData::Cliff3, STileSpriteData::Cliff2, STileSpriteData::Ground, STileSpriteData::Side0, STileSpriteData::Side1, STileSpriteData::Support1, STileSpriteData::SmallObject1, STileSpriteData::SmallObject0, STileSpriteData::Support0, STileSpriteData::Support2, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Guest, STileSpriteData::SmallObject2, STileSpriteData::SmallObject3, STileSpriteData::Support3, STileSpriteData::Side3, STileSpriteData::Side2 }
+		{ STileSpriteData::Cliff3, STileSpriteData::Cliff0, STileSpriteData::Cliff2, STileSpriteData::Cliff1, STileSpriteData::Ground, STileSpriteData::Grid, STileSpriteData::Side3, STileSpriteData::Side0, STileSpriteData::Support0, STileSpriteData::SmallObject0, STileSpriteData::SmallObject3, STileSpriteData::Support3, STileSpriteData::Support1, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Pipe, STileSpriteData::Guest, STileSpriteData::SmallObject1, STileSpriteData::SmallObject2, STileSpriteData::Support2, STileSpriteData::Side2, STileSpriteData::Side1 },
+		{ STileSpriteData::Cliff2, STileSpriteData::Cliff3, STileSpriteData::Cliff1, STileSpriteData::Cliff0, STileSpriteData::Ground, STileSpriteData::Grid, STileSpriteData::Side2, STileSpriteData::Side3, STileSpriteData::Support3, STileSpriteData::SmallObject3, STileSpriteData::SmallObject2, STileSpriteData::Support2, STileSpriteData::Support0, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Pipe, STileSpriteData::Guest, STileSpriteData::SmallObject0, STileSpriteData::SmallObject1, STileSpriteData::Support1, STileSpriteData::Side1, STileSpriteData::Side0 },
+		{ STileSpriteData::Cliff1, STileSpriteData::Cliff2, STileSpriteData::Cliff0, STileSpriteData::Cliff3, STileSpriteData::Ground, STileSpriteData::Grid, STileSpriteData::Side1, STileSpriteData::Side2, STileSpriteData::Support2, STileSpriteData::SmallObject2, STileSpriteData::SmallObject1, STileSpriteData::Support1, STileSpriteData::Support3, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Pipe, STileSpriteData::Guest, STileSpriteData::SmallObject3, STileSpriteData::SmallObject0, STileSpriteData::Support0, STileSpriteData::Side0, STileSpriteData::Side3 },
+		{ STileSpriteData::Cliff0, STileSpriteData::Cliff1, STileSpriteData::Cliff3, STileSpriteData::Cliff2, STileSpriteData::Ground, STileSpriteData::Grid, STileSpriteData::Side0, STileSpriteData::Side1, STileSpriteData::Support1, STileSpriteData::SmallObject1, STileSpriteData::SmallObject0, STileSpriteData::Support0, STileSpriteData::Support2, STileSpriteData::SupportMiddle, STileSpriteData::Object, STileSpriteData::Pipe, STileSpriteData::Guest, STileSpriteData::SmallObject2, STileSpriteData::SmallObject3, STileSpriteData::Support3, STileSpriteData::Side3, STileSpriteData::Side2 }
 	};
 }
 
@@ -154,6 +171,7 @@ void CTiledMapRenderer::Render()
 void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& View, bool bPreview)
 {
 	const int nRotation = View.m_nRotation;
+	const bool bUnderground = m_bUnderground && !bPreview;
 	//IntVec vRenderSize = { 4,4 }; //todo
 
 	int nFromX, nFromY, nToX, nToY, nIncX, nIncY;
@@ -193,7 +211,11 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 		break;	
 	}
 
-	if (!bPreview) m_aSpritesUnderCursor.clear();
+	if (!bPreview)
+	{
+		m_aSpritesUnderCursor.clear();
+		m_nGuestUnderCursor = 0;
+	}
 
 	for (int y = nFromY; y != nToY; y += nIncY)
 	{
@@ -221,14 +243,17 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 				{
 					if (g_aSlotRenderOrder[nRotation][slot] == STileSpriteData::Guest)
 					{
-						RenderGuests(Layer, y * m_vSize.x + x, vTilePos, nRotation, nFrom, nTo);
+						if (!bUnderground) RenderGuests(Layer, y * m_vSize.x + x, vTilePos, nRotation, nFrom, nTo, bPreview);
 						continue;
 					}
+					if (g_aSlotRenderOrder[nRotation][slot] == STileSpriteData::Grid && !bUnderground) continue;
+					if (g_aSlotRenderOrder[nRotation][slot] == STileSpriteData::Pipe && bUnderground) continue; //they are drawn at the end
 					std::vector<SSpriteData>& aTiles = Tile.m_aSprites[g_aSlotRenderOrder[nRotation][slot]];
 					for (unsigned int i = 0; i < aTiles.size(); ++i)
 					{
 						if (aTiles[i].m_nSortHeight < nFrom || aTiles[i].m_nSortHeight >= nTo) continue;
 
+						if (aTiles[i].m_sData == "pipeunder") continue;
 						const bool bGhost = aTiles[i].m_sData == "ghost";
 						if (bPreview && (bGhost || aTiles[i].m_sData == "selector")) continue;
 
@@ -255,7 +280,7 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 							vRenderPos.y += vEdge.y;
 						}
 
-						pSprite->SetColor(aTiles[i].m_Color); //always set: the sprite objects are shared between the tiles
+						pSprite->SetColor(bUnderground ? GetUndergroundColor(aTiles[i], nSlot) : aTiles[i].m_Color); //always set: the sprite objects are shared between the tiles
 						pSprite->Render(Layer, vRenderPos);
 						vRenderPos += pSprite->GetPos(); //Render adds it too
 
@@ -263,7 +288,7 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 						Rect.SetPos(vRenderPos);
 						Rect.SetSize(pSprite->GetSize());
 						IntVec vMousePos = ScreenToView(Input::GetMousePos());
-						if (!bPreview && !bGhost && Rect.IsInside(vMousePos))
+						if (!bPreview && !bGhost && nSlot != STileSpriteData::Grid && Rect.IsInside(vMousePos))
 						{
 							SSpriteBinding Binding;
 							Binding.m_Hit.m_vTile = { x,y };
@@ -283,9 +308,30 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 		}
 	}
 
+	if (bUnderground) RenderUnderground(Layer, View, { nFromX,nFromY }, { nToX,nToY }, { nIncX,nIncY });
 }
 
-void CTiledMapRenderer::RenderGuests(const CRenderLayer& Layer, int nTile, IntVec vTilePos, int nRotation, int nFrom, int nTo) const
+void CTiledMapRenderer::RenderUnderground(const CRenderLayer& Layer, const SMapView& View, IntVec vFrom, IntVec vTo, IntVec vStep)
+{
+	auto Draw = [&](IntVec vTile, const SSpriteData& Data)
+	{
+		const IntVec vTilePos = GetTileScreenCoordPixel(vTile * nTilePixels, View.m_nRotation) + View.m_vOrigin;
+		if (vTilePos.x < -192 || vTilePos.x > Layer.GetRect().GetBottomRight().x + 128) return;
+		const std::shared_ptr<CImageSprite>& pSprite = Data.m_aSprites[(View.m_nRotation + Data.m_nRotation) % Data.m_aSprites.size()];
+		pSprite->SetColor(Data.m_Color);
+		pSprite->Render(Layer, vTilePos - IntVec(0, Data.m_nHeight));
+	};
+	for (int y = vFrom.y; y != vTo.y; y += vStep.y)
+	{
+		for (int x = vFrom.x; x != vTo.x; x += vStep.x)
+		{
+			for (const SSpriteData& Data : m_aTiles[y * m_vSize.x + x].m_aSprites[STileSpriteData::Pipe]) Draw({ x,y }, Data);
+		}
+	}
+	for (const auto& Item : m_aOverlay) Draw(Item.first, Item.second);
+}
+
+void CTiledMapRenderer::RenderGuests(const CRenderLayer& Layer, int nTile, IntVec vTilePos, int nRotation, int nFrom, int nTo, bool bPreview)
 {
 	if (nTile + 1 >= (int)m_aGuestTileStart.size()) return;
 	const int nFirst = m_aGuestTileStart[nTile], nLast = m_aGuestTileStart[nTile + 1];
@@ -298,7 +344,7 @@ void CTiledMapRenderer::RenderGuests(const CRenderLayer& Layer, int nTile, IntVe
 	for (int i = nFirst; i < nLast && nCount < 64; ++i)
 	{
 		const SGuestSprite& Sprite = m_aGuestSprites[i];
-		if (Sprite.m_nHeight < nFrom || Sprite.m_nHeight >= nTo || Sprite.m_nLook >= m_aGuestLooks.size()) continue;
+		if (Sprite.m_nHeight < nFrom || Sprite.m_nHeight >= nTo || Sprite.m_nLook >= (Sprite.m_bStaff ? m_aStaffLooks : m_aGuestLooks).size()) continue;
 
 		//a and b are the tile coordinates as seen in the view, from the middle of the tile
 		const float cx = Sprite.m_fX - 0.5f, cy = Sprite.m_fY - 0.5f;
@@ -315,10 +361,20 @@ void CTiledMapRenderer::RenderGuests(const CRenderLayer& Layer, int nTile, IntVe
 
 	for (int i = 0; i < nCount; ++i)
 	{
-		const std::shared_ptr<CImageSprite>& pLook = m_aGuestLooks[aPlaces[i].m_pSprite->m_nLook];
+		const SGuestSprite& Sprite = *aPlaces[i].m_pSprite;
+		const std::shared_ptr<CImageSprite>& pLook = (Sprite.m_bStaff ? m_aStaffLooks : m_aGuestLooks)[Sprite.m_nLook];
 		const Vec vSize = pLook->GetSize();
 		pLook->SetPos(Vec(std::round(aPlaces[i].m_fX) - std::floor(vSize.x / 2), std::round(aPlaces[i].m_fY) - vSize.y + 1));
 		pLook->Render(Layer, Vec((float)vTilePos.x, (float)vTilePos.y));
+
+		//the one drawn last is in front
+		if (bPreview) continue;
+		const IntRect Rect((int)(vTilePos.x + pLook->GetPos().x), (int)(vTilePos.y + pLook->GetPos().y), (int)vSize.x, (int)vSize.y);
+		if (Rect.IsInside(ScreenToView(Input::GetMousePos()))) 
+		{
+			m_nGuestUnderCursor = Sprite.m_nGuest; //0 for the staff
+			m_nSpritesBelowGuest = m_aSpritesUnderCursor.size();
+		}
 	}
 }
 
@@ -382,6 +438,7 @@ void CTiledMapRenderer::Update()
 					if (Hit.m_sData != "selector")
 					{
 						if (m_SpriteUnderCursor.m_vTile == IntVec(-1, -1)) m_SpriteUnderCursor = Hit;
+						if (i >= (int)m_nSpritesBelowGuest) m_nGuestUnderCursor = 0; //something is in front of the guest
 						if (Hit.m_eSlot == STileSpriteData::Ground || (Hit.m_eSlot >= STileSpriteData::Cliff0 && Hit.m_eSlot <= STileSpriteData::Cliff3))
 						{
 							m_SurfaceUnderCursor = Hit;

@@ -76,11 +76,11 @@ int CTiledMap::GetQuarterHeight(IntVec vPos, int nCorner)
 	return GetQuarterHeightOf(GetTileData(vPos).m_aHeights, nCorner);
 }
 
-STerrainHit CTiledMap::GetLevelHit(IntVec vScreenPos, int nLevel) const
+STerrainHit CTiledMap::GetLevelHit(IntVec vScreenPos, int nLevel, int nOffset) const
 {
 	const IntVec vPos = m_Renderer.ScreenToView(vScreenPos) - m_Renderer.GetTileRenderPos({ 0,0 });
 	const double fX = (vPos.x + 0.5 - 32) / 32;
-	const double fY = (vPos.y + 0.5 + nLevel * 16) / 16;
+	const double fY = (vPos.y + 0.5 + nLevel * 16 + nOffset) / 16;
 	const double fA = (fY + fX) / 2;
 	const double fB = (fY - fX) / 2;
 	const int a = (int)std::floor(fA);
@@ -476,6 +476,7 @@ void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 	if (!pTile) return;
 
 	SpriteData.m_aSprites[STileSpriteData::Ground].clear();
+	SpriteData.m_aSprites[STileSpriteData::Grid].clear();
 	SSpriteData Ground = GetGroundSprite(*pTile, Data);
 	//a pool in the ground is deeper than the ground, so that has to be hidden
 	const bool bFlat = std::count(Data.m_aHeights, Data.m_aHeights + 4, Data.m_aHeights[0]) == 4;
@@ -483,11 +484,21 @@ void CTiledMap::UpdateTerrainSprites(IntVec vPos)
 	if (!Ground.m_aSprites.empty() && !bPool)
 	{
 		m_Renderer.AddSprite(vPos, STileSpriteData::Ground, Ground);
+
+		//the outline of the tile for the underground view
+		if (const CTileAsset* pSelector = m_SelectorType.Get())
+		{
+			SSpriteData Grid = GetGroundSprite(*pSelector, Data);
+			Grid.m_Color = { 150,130,100,36 };
+			if (!Grid.m_aSprites.empty()) m_Renderer.AddSprite(vPos, STileSpriteData::Grid, Grid);
+		}
 	}
 
 	UpdateWaterSprites(vPos);
 	UpdateRoadSprites(vPos); //they are in the Ground slot too
 	UpdatePoolSprites(vPos);
+	UpdateFence(vPos);
+	UpdatePipeSprites(vPos); //their color depends on the ground
 
 	//a cliff
 
@@ -657,6 +668,7 @@ bool CTiledMap::MoveLand(const std::vector<IntVec>& aTiles, int nCorner, int nDi
 		{
 			const IntVec vTile = Corner.m_vTile + s_aCorners[Corner.m_nCorner] - s_aCorners[i];
 			if (vTile.x < 0 || vTile.x >= m_vSize.x || vTile.y < 0 || vTile.y >= m_vSize.y) continue;
+			if (!CanBuildAt(vTile)) continue; //the land outside of the park stays, there will be a cliff
 			if (GetTileData(vTile).m_aHeights[i] == nHeight) Move(vTile, i);
 		}
 	}
@@ -755,7 +767,7 @@ std::vector<IntVec> CTiledMap::GetBrushTiles(IntVec vMiddle) const
 	{
 		for (int x = (std::max)(0, vFrom.x); x < (std::min)(m_vSize.x, vFrom.x + m_nBrushSize); ++x)
 		{
-			aTiles.push_back({ x,y });
+			if (CanBuildAt({ x,y })) aTiles.push_back({ x,y });
 		}
 	}
 	return aTiles;
@@ -766,7 +778,7 @@ bool CTiledMap::CanChangeTerrain(IntVec vPos, const int* aNewHeights) const
 	const int nIndex = vPos.y * m_vSize.x + vPos.x;
 	const int* aOldHeights = m_aTiles[nIndex].m_aHeights;
 
-	if (!m_aPoolTiles[nIndex].empty()) return false;
+	if (!CanBuildAt(vPos) || !m_aPoolTiles[nIndex].empty() || !CanPipesStay(vPos, aNewHeights)) return false;
 
 	for (const SPlacedObject& Object : m_aObjects[nIndex])
 	{

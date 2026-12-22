@@ -1,9 +1,15 @@
 #include "Toolbar.h"
 #include "RoadWindow.h"
 #include "TerrainWindow.h"
+#include "MoneyWindow.h"
+#include "StaffWindow.h"
+#include "PipeWindow.h"
 #include "Map/TiledMap.h"
 #include "Assets/Asset.h"
 #include "Assets/EdgeAsset.h"
+#include "Assets/RoadAsset.h"
+#include "Assets/PoolAsset.h"
+#include "Assets/PipeAsset.h"
 
 namespace
 {
@@ -11,6 +17,14 @@ namespace
 	const int g_nMargin = 4;
 	const int g_nGap = 2;
 	const std::string g_sIcons = "resources/gui/icons/";
+
+	//the name of an option with the price of what it builds, like Snack bar - $250
+	template <class T>
+	std::string WithPrice(const std::string& sName, const std::string& sAsset)
+	{
+		const T* pAsset = CDataStore::GetInstance().Get<T>(sAsset);
+		return pAsset ? sName + " - $" + std::to_string(pAsset->GetBuildPrice()) : sName;
+	}
 }
 
 PToolbar CToolbar::Create(CTiledMap* pMap)
@@ -24,32 +38,54 @@ PToolbar CToolbar::Create(CTiledMap* pMap)
 		pMap->SetGroundToPaint(nTileType);
 		pMap->SetInteractionMode(EInteraction_GroundPaint);
 	}; };
+	auto Land = [pMap](bool bOwned) { return [pMap, bOwned]() {
+		pMap->SetLandToPaint(bOwned);
+		pMap->SetInteractionMode(EInteraction_LandOwn);
+	}; };
 	auto Object = [pMap](const std::string& sAsset) { return [pMap, sAsset]() {
 		pMap->SetObjectToBuild(CDataStore::GetInstance().Get<CAsset>(sAsset));
 		pMap->SetInteractionMode(EInteraction_ObjectBuild);
 	}; };
 
 	pToolbar->AddButton(g_sIcons + "rotate.png", [pMap]() { pMap->m_Renderer.Rotate(); });
+	pToolbar->m_pUnderground = pToolbar->AddButton(g_sIcons + "underground.png", [pMap]() { pMap->ToggleUnderground(); });
 	pToolbar->AddSeparator();
 
 	pToolbar->AddTool(g_sIcons + "terrain.png", CTerrainWindow::Create(pMap, "Terrain", {
 		{ "Drag land up or down", g_sIcons + "terrain_move.png", Mode(EInteraction_LandMove) },
 		{ "Paint grass", g_sIcons + "paint_grass.png", Paint(0) },
 		{ "Paint sand", g_sIcons + "paint_sand.png", Paint(1) },
-		{ "Raise water", g_sIcons + "water_up.png", Mode(EInteraction_WaterUp) }, //the water tools are only for the map editor, not for the final game
-		{ "Lower water", g_sIcons + "water_down.png", Mode(EInteraction_WaterDown) }
+		{ "Raise water", g_sIcons + "water_up.png", Mode(EInteraction_WaterUp), true },
+		{ "Lower water", g_sIcons + "water_down.png", Mode(EInteraction_WaterDown), true },
+		{ "Add land to the park", g_sIcons + "land_add.png", Land(true), true },
+		{ "Take land from the park", g_sIcons + "land_remove.png", Land(false), true }
 	}));
 	pToolbar->AddTool(g_sIcons + "road.png", CRoadWindow::Create(pMap, "Roads", {
-		{ "Path on the ground", g_sIcons + "road.png", [pMap]() { pMap->SetRoadToBuild(0); pMap->SetInteractionMode(EInteraction_RoadBuild); } },
-		{ "Raised path", g_sIcons + "road_raised.png", [pMap]() { pMap->SetRoadToBuild(0); pMap->SetInteractionMode(EInteraction_RaisedRoadBuild); } }
+		{ WithPrice<CRoadAsset>("Path on the ground", "path"), g_sIcons + "road.png", [pMap]() { pMap->SetRoadToBuild("path"); pMap->SetInteractionMode(EInteraction_RoadBuild); } },
+		{ WithPrice<CRoadAsset>("Raised path", "path"), g_sIcons + "road_raised.png", [pMap]() { pMap->SetRoadToBuild("path"); pMap->SetInteractionMode(EInteraction_RaisedRoadBuild); } }
 	}));
 	pToolbar->AddTool(g_sIcons + "pool.png", CToolWindow::Create(pMap, "Features", {
-		{ "Pool", g_sIcons + "pool.png", [pMap]() { pMap->SetPoolToBuild(0); pMap->SetInteractionMode(EInteraction_PoolBuild); } }
+		{ WithPrice<CPoolAsset>("Pool", "testpool"), g_sIcons + "pool.png", [pMap]() { pMap->SetPoolToBuild(0); pMap->SetInteractionMode(EInteraction_PoolBuild); } },
+		{ WithPrice<CRoadAsset>("Sunbathing area", "sundeck"), g_sIcons + "sundeck.png", [pMap]() { pMap->SetRoadToBuild("sundeck"); pMap->SetInteractionMode(EInteraction_RoadBuild); } },
+		{ WithPrice<CAsset>("Heater (next to a pool)", "heater"), g_sIcons + "heater.png", Object("heater") },
+		{ WithPrice<CAsset>("Filter (next to a pool)", "filter") + ", $" + std::to_string(CDataStore::GetInstance().Get<CAsset>("filter")->GetMonthlyCost()) + " a month", g_sIcons + "filter.png", Object("filter") }
+	}));
+	pToolbar->AddTool(g_sIcons + "pipe.png", CPipeWindow::Create(pMap, "Pipes", {
+		{ WithPrice<CPipeAsset>("Water pipe", "pipe"), g_sIcons + "pipe.png", Mode(EInteraction_PipeBuild) },
+		{ WithPrice<CAsset>("Pump (next to a pool)", "pump"), g_sIcons + "pump.png", Object("pump") },
+		{ "Water intake (outside of the park)", g_sIcons + "intake.png", Object("intake"), true } //like the entrances
+	}));
+	pToolbar->AddTool(g_sIcons + "food.png", CToolWindow::Create(pMap, "Facilities", {
+		{ WithPrice<CAsset>("Changing room", "changing"), g_sIcons + "changing.png", Object("changing") },
+		{ WithPrice<CAsset>("Toilet", "toilet"), g_sIcons + "toilet.png", Object("toilet") },
+		{ WithPrice<CAsset>("Snack bar", "food"), g_sIcons + "food.png", Object("food") },
+		{ WithPrice<CAsset>("Drink stand", "drink"), g_sIcons + "drink.png", Object("drink") },
+		{ "Entrance (on a path)", g_sIcons + "entrance.png", Object("entrance"), true } //the level says where they are
 	}));
 	pToolbar->AddTool(g_sIcons + "tree.png", CToolWindow::Create(pMap, "Decorations", {
-		{ "Tree", g_sIcons + "tree.png", Object("tree") },
-		{ "Bush", g_sIcons + "bush.png", Object("bush") },
-		{ "Railing", g_sIcons + "railing.png", [pMap]() {
+		{ WithPrice<CAsset>("Tree", "tree"), g_sIcons + "tree.png", Object("tree") },
+		{ WithPrice<CAsset>("Bush", "bush"), g_sIcons + "bush.png", Object("bush") },
+		{ WithPrice<CEdgeAsset>("Railing", "fence"), g_sIcons + "railing.png", [pMap]() {
 			pMap->SetEdgeToBuild(CDataStore::GetInstance().Get<CEdgeAsset>("fence"));
 			pMap->SetInteractionMode(EInteraction_EdgeBuild);
 		} }
@@ -59,16 +95,38 @@ PToolbar CToolbar::Create(CTiledMap* pMap)
 	pToolbar->m_pMap = pMap;
 	pToolbar->AddSeparator();
 	pToolbar->AddButton(g_sIcons + "slower.png", [pMap]() { pMap->ChangeGameSpeed(-1); });
-	pToolbar->m_pSpeed = PNEW(CGuiText);
-	pToolbar->m_pSpeed->SetFont("tahoma.ttf", 12);
-	pToolbar->m_pSpeed->SetColor({ 30,50,55,255 });
-	pToolbar->m_pSpeed->SetAlign(EHA_Center, EVA_Center);
-	pToolbar->m_pSpeed->SetPosition({ pToolbar->m_nNextX, g_nMargin });
-	pToolbar->m_pSpeed->SetSize({ 48, g_nButtonSize });
-	pToolbar->AddChild(pToolbar->m_pSpeed);
-	pToolbar->Extend(48);
+	pToolbar->m_pSpeed = pToolbar->AddLabel(48);
 	pToolbar->AddButton(g_sIcons + "faster.png", [pMap]() { pMap->ChangeGameSpeed(1); });
+
+	pToolbar->AddSeparator();
+	pToolbar->m_pDate = pToolbar->AddLabel(88);
+
+	pToolbar->AddSeparator();
+	pToolbar->m_pMoneyWindow = CMoneyWindow::Create(pMap);
+	pToolbar->m_pMoneyWindow->SetPosition({ pToolbar->m_nNextX, g_nButtonSize + 2 * g_nMargin + 4 }); //below its button
+	CToolbar* pThis = pToolbar.get(); //only a plain pointer: a shared one would keep the toolbar alive forever
+	pToolbar->m_pMoney = pToolbar->AddButton("", [pThis]() { pThis->ToggleWindow(pThis->m_pMoneyWindow); }, 88);
+
+	pToolbar->m_pStaffWindow = CStaffWindow::Create(pMap);
+	pToolbar->m_pStaffWindow->SetPosition({ pToolbar->m_nNextX, g_nButtonSize + 2 * g_nMargin + 4 });
+	pToolbar->m_pStaff = pToolbar->AddButton(g_sIcons + "staff.png", [pThis]() { pThis->ToggleWindow(pThis->m_pStaffWindow); });
+
+	pToolbar->AddSeparator();
+	pToolbar->m_pEditor = pToolbar->AddButton(g_sIcons + "editor.png", [pMap]() { pMap->SetEditing(!pMap->IsEditing()); });
 	return pToolbar;
+}
+
+PGuiText CToolbar::AddLabel(int nWidth)
+{
+	PGuiText pText = PNEW(CGuiText);
+	pText->SetFont("tahoma.ttf", 12);
+	pText->SetColor({ 30,50,55,255 });
+	pText->SetAlign(EHA_Center, EVA_Center);
+	pText->SetPosition({ m_nNextX, g_nMargin });
+	pText->SetSize({ nWidth, g_nButtonSize });
+	AddChild(pText);
+	Extend(nWidth);
+	return pText;
 }
 
 void CToolbar::Extend(int nWidth)
@@ -77,19 +135,20 @@ void CToolbar::Extend(int nWidth)
 	SetSize({ m_nNextX - g_nGap + g_nMargin, g_nButtonSize + 2 * g_nMargin });
 }
 
-PGuiButton CToolbar::AddButton(const std::string& sIcon, std::function<void()> OnClick)
+PGuiButton CToolbar::AddButton(const std::string& sIcon, std::function<void()> OnClick, int nWidth)
 {
 	PGuiButton pButton = PNEW(CGuiButton);
 	pButton->SetImage("resources/gui/button.png", 3);
-	pButton->SetIcon(sIcon, { 26,26 });
+	if (!sIcon.empty()) pButton->SetIcon(sIcon, { 26,26 });
 	pButton->SetPosition({ m_nNextX, g_nMargin });
-	pButton->SetSize({ g_nButtonSize,g_nButtonSize });
+	if (nWidth <= 0) nWidth = g_nButtonSize;
+	pButton->SetSize({ nWidth,g_nButtonSize });
 	pButton->AddClickEventListener([OnClick](SClickEvent& Event) {
 		Event.m_bPropagation = false;
 		OnClick();
 	});
 	AddChild(pButton);
-	Extend(g_nButtonSize);
+	Extend(nWidth);
 	return pButton;
 }
 
@@ -130,6 +189,13 @@ void CToolbar::ToggleTool(int nTool)
 	}
 }
 
+void CToolbar::ToggleWindow(const PGuiWindow& pWindow)
+{
+	PGuiElement pParent = m_pParent.lock();
+	if (pWindow->IsOpen()) pWindow->Close();
+	else if (pParent) pParent->AddChild(pWindow);
+}
+
 void CToolbar::Render()
 {
 	for (STool& Tool : m_aTools)
@@ -142,6 +208,20 @@ void CToolbar::Render()
 		char sSpeed[16];
 		snprintf(sSpeed, sizeof(sSpeed), m_fShownSpeed <= 0 ? "Paused" : m_fShownSpeed < 1 ? "x%.2g" : "x%.0f", m_fShownSpeed);
 		m_pSpeed->SetText(sSpeed);
+	}
+	if (m_pUnderground && m_pMap) m_pUnderground->SetSelected(m_pMap->IsUnderground());
+	if (m_pEditor && m_pMap) m_pEditor->SetSelected(m_pMap->IsEditing());
+	if (m_pMoney && m_pMap && m_pMap->GetPark().GetMoney() != m_nShownMoney)
+	{
+		m_nShownMoney = m_pMap->GetPark().GetMoney();
+		m_pMoney->SetText(FormatMoney(m_nShownMoney), "tahoma.ttf", 12, { 30,50,55,255 });
+	}
+	if (m_pMoneyWindow) m_pMoney->SetSelected(m_pMoneyWindow->IsOpen());
+	if (m_pStaffWindow) m_pStaff->SetSelected(m_pStaffWindow->IsOpen());
+	if (m_pDate && m_pMap && m_pMap->GetPark().GetCalendar().GetDate() != m_sShownDate)
+	{
+		m_sShownDate = m_pMap->GetPark().GetCalendar().GetDate();
+		m_pDate->SetText(m_sShownDate);
 	}
 	CGuiFrame::Render();
 }

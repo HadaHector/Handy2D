@@ -1,13 +1,21 @@
 #include "PoolWindow.h"
 #include "Map/TiledMap.h"
+#include "Assets/Asset.h"
+#include <cmath>
 
 namespace
 {
 	const char* g_sFont = "tahoma.ttf";
 	const int g_nFontSize = 12;
 	const Color g_TextColor = { 30,50,55,255 };
-	const IntVec g_vPageSize = { 252,196 };
+	const IntVec g_vPageSize = { 252,220 };
+	const Color g_ProblemColor = { 200,40,30,255 };
 	const int g_nTabsTop = 4; //space between the title and the tabs
+
+	std::string GetDegrees(double fTemperature)
+	{
+		return std::to_string((int)std::floor(fTemperature + 0.5)) + " \xC2\xB0" "C";
+	}
 
 	const char* GetStateText(EPoolState eState)
 	{
@@ -65,7 +73,7 @@ void CPoolWindow::InitOverview(const PGuiElement& pPage)
 	PGuiFrame pFrame = PNEW(CGuiFrame);
 	pFrame->SetImage("resources/gui/progress_back.png", 3);
 	pFrame->SetPosition({ 8,8 });
-	pFrame->SetSize({ g_vPageSize.x - 16,128 });
+	pFrame->SetSize({ g_vPageSize.x - 16,152 });
 	pPage->AddChild(pFrame);
 
 	m_pPreview = std::make_shared<CGuiMapPreview>(m_pMap);
@@ -73,24 +81,27 @@ void CPoolWindow::InitOverview(const PGuiElement& pPage)
 	m_pPreview->SetSize(pFrame->GetSize() - IntVec(4, 4));
 	pFrame->AddChild(m_pPreview);
 
-	m_pState = AddText(pPage, { 10,140 }, { 120,16 }, EHA_Left);
-	m_pTiles = AddText(pPage, { 142,140 }, { 100,16 }, EHA_Right);
+	m_pState = AddText(pPage, { 10,164 }, { 120,16 }, EHA_Left);
+	m_pTiles = AddText(pPage, { 142,164 }, { 100,16 }, EHA_Right);
 
 	m_pFillButton = PNEW(CGuiButton);
 	m_pFillButton->SetImage("resources/gui/button.png", 3);
-	m_pFillButton->SetPosition({ 10,162 });
+	m_pFillButton->SetPosition({ 10,186 });
 	m_pFillButton->SetSize({ 80,26 });
 	m_pFillButton->AddClickEventListener([this](SClickEvent& Event) {
 		Event.m_bPropagation = false;
 		if (CPool* pPool = m_pMap->GetPool(m_nPoolID))
 		{
-			if (NeedsFilling(*pPool))
-				pPool->StartFilling();
-			else
+			if (!NeedsFilling(*pPool))
 				pPool->StartDraining();
+			else if (m_pMap->GetPoolProblem(*pPool) == EPoolProblem::None)
+				pPool->StartFilling();
 		}
 	});
 	pPage->AddChild(m_pFillButton);
+
+	m_pProblem = AddText(pPage, { 98,191 }, { 150,16 }, EHA_Left);
+	m_pProblem->SetColor(g_ProblemColor);
 }
 
 void CPoolWindow::InitWater(const PGuiElement& pPage)
@@ -109,6 +120,36 @@ void CPoolWindow::InitWater(const PGuiElement& pPage)
 		m_aBars[i]->SetSize({ 140,16 });
 		pPage->AddChild(m_aBars[i]);
 	}
+
+	AddText(pPage, { 10,68 }, { 130,16 }, EHA_Left, "Temperature");
+	m_pTemperature = AddText(pPage, { 162,68 }, { 58,16 }, EHA_Center);
+	AddText(pPage, { 10,92 }, { 130,16 }, EHA_Left, "Heat it to");
+	AddPoolButton(pPage, { 140,89 }, "-", [](CPool& Pool) { Pool.SetTargetTemperature(Pool.GetTargetTemperature() - 1); });
+	m_pTarget = AddText(pPage, { 162,92 }, { 58,16 }, EHA_Center);
+	AddPoolButton(pPage, { 220,89 }, "+", [](CPool& Pool) { Pool.SetTargetTemperature(Pool.GetTargetTemperature() + 1); });
+	AddText(pPage, { 10,116 }, { 130,16 }, EHA_Left, "Heaters");
+	m_pHeaters = AddText(pPage, { 140,116 }, { 102,16 }, EHA_Center);
+	AddText(pPage, { 10,140 }, { 130,16 }, EHA_Left, "Filters");
+	m_pFilters = AddText(pPage, { 140,140 }, { 102,16 }, EHA_Center);
+	AddText(pPage, { 10,164 }, { 130,16 }, EHA_Left, "Replace water");
+	AddPoolButton(pPage, { 140,161 }, "-", [](CPool& Pool) { Pool.SetReplacement(Pool.GetReplacement() - 1); });
+	m_pReplacement = AddText(pPage, { 162,164 }, { 58,16 }, EHA_Center);
+	AddPoolButton(pPage, { 220,161 }, "+", [](CPool& Pool) { Pool.SetReplacement(Pool.GetReplacement() + 1); });
+	m_pWeather = AddText(pPage, { 10,188 }, { 232,16 }, EHA_Left);
+}
+
+void CPoolWindow::AddPoolButton(const PGuiElement& pPage, IntVec vPos, const std::string& sText, std::function<void(CPool&)> OnClick)
+{
+	PGuiButton pButton = PNEW(CGuiButton);
+	pButton->SetImage("resources/gui/button.png", 3);
+	pButton->SetText(sText, g_sFont, g_nFontSize, g_TextColor);
+	pButton->SetPosition(vPos);
+	pButton->SetSize({ 22,22 });
+	pButton->AddClickEventListener([this, OnClick](SClickEvent& Event) {
+		Event.m_bPropagation = false;
+		if (CPool* pPool = m_pMap->GetPool(m_nPoolID)) OnClick(*pPool);
+	});
+	pPage->AddChild(pButton);
 }
 
 void CPoolWindow::Render()
@@ -125,8 +166,31 @@ void CPoolWindow::Render()
 
 		m_pPreview->SetTiles(pPool->GetTiles(), pPool->m_nHeight);
 		SetTitle(pPool->GetName());
-		m_pState->SetText(GetStateText(pPool->GetState()));
+		const bool bWater = pPool->GetWater()->m_fAmount > 0;
+		const std::string sTemperature = bWater ? GetDegrees(pPool->GetWater()->m_fTemperature) : "";
+		m_pState->SetText(GetStateText(pPool->GetState()) + (bWater ? ", " + sTemperature : ""));
+		m_pTemperature->SetText(bWater ? sTemperature : "-");
+		m_pTarget->SetText(GetDegrees(pPool->GetTargetTemperature()));
+		int aHeaters[2] = {}, aFilters[2] = {}; //all of them, and the ones that work
+		for (int i = 0; i < 2; ++i)
+		{
+			for (const CAsset* pDevice : m_pMap->GetPoolDevices(*pPool, i == 1))
+			{
+				if (pDevice->IsHeater()) ++aHeaters[i];
+				if (pDevice->IsFilter()) ++aFilters[i];
+			}
+		}
+		auto GetCount = [](const int* aCounts) { return std::to_string(aCounts[0]) + (aCounts[1] < aCounts[0] ? " (" + std::to_string(aCounts[0] - aCounts[1]) + " broken)" : ""); };
+		m_pHeaters->SetText(GetCount(aHeaters));
+		m_pFilters->SetText(GetCount(aFilters));
+		m_pReplacement->SetText(pPool->GetReplacement() > 0 ? std::to_string(pPool->GetReplacement()) + " /s" : "Off");
+		const CCalendar& Calendar = m_pMap->GetPark().GetCalendar();
+		m_pWeather->SetText("Outside " + GetDegrees(Calendar.GetOutsideTemperature()) + ", tap water " + GetDegrees(Calendar.GetTapTemperature()));
 		m_pTiles->SetText(std::to_string(pPool->GetTiles().size()) + " tiles");
+
+		const EPoolProblem eProblem = m_pMap->GetPoolProblem(*pPool);
+		m_pProblem->SetText(eProblem == EPoolProblem::NoPump ? "No pump next to it" : eProblem == EPoolProblem::Broken ? "The pump is broken" : eProblem == EPoolProblem::NoWater ? "The pump gets no water" : "");
+		m_pFillButton->SetEnabled(!NeedsFilling(*pPool) || eProblem == EPoolProblem::None);
 
 		const std::string sFillText = NeedsFilling(*pPool) ? "Fill" : "Drain";
 		if (sFillText != m_sFillText)

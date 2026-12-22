@@ -1,0 +1,31 @@
+{
+	"food": {
+		"$type": "CAsset",
+		"buildprice": 250,
+		"destroyprice": 25,
+		"spriteheight": 40,
+		"spriteslot": "object",
+		"sprites": [
+			"resources/facilities/food.png"
+		],
+		"boxes": [
+			{
+				"x": 0,
+				"y": 0,
+				"bottom": 0,
+				"sizex": 16,
+				"sizey": 16,
+				"height": 32
+			}
+		],
+		"facility": {
+			"type": "food",
+			"name": "Snack bar",
+			"price": 500,
+			"cost": 200,
+			"capacity": 4,
+			"usetime": 5,
+			"inside": false
+		}
+	}
+}

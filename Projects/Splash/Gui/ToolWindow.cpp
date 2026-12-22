@@ -10,7 +10,7 @@ namespace
 	const int g_nButtonSize = 36;
 	const int g_nGap = 2;
 	const int g_nMargin = 6;
-	const int g_nColumns = 5;
+	const int g_nColumns = 7;
 	const int g_nNameHeight = 18;
 	const int g_nMinWidth = 150; //the title needs some place
 }
@@ -90,6 +90,7 @@ PGuiText CToolWindow::AddSmallText(IntVec vPos, int nWidth, EHorizontalAlign eAl
 void CToolWindow::SelectOption(int nOption)
 {
 	if (nOption < 0 || nOption >= (int)m_aOptions.size()) return;
+	if (m_aOptions[nOption].m_bEditorOnly && !m_pMap->IsEditing()) return;
 	m_nSelected = nOption;
 	m_aOptions[nOption].m_Select();
 }
@@ -109,6 +110,7 @@ void CToolWindow::Render()
 	for (int i = 0; i < (int)m_aButtons.size(); ++i)
 	{
 		m_aButtons[i]->SetSelected(i == m_nSelected);
+		m_aButtons[i]->SetVisible(!m_aOptions[i].m_bEditorOnly || m_pMap->IsEditing());
 	}
 	m_pName->SetText(m_nSelected >= 0 ? m_aOptions[m_nSelected].m_sName : "Nothing selected");
 

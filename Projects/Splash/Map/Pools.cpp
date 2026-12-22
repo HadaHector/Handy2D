@@ -35,7 +35,7 @@ bool CTiledMap::CanAddPoolTile(const CPool& Pool, IntVec vPos, uint8_t nDepth) c
 {
 	static const IntVec s_aDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } };
 
-	if (!Pool.CanChangeTiles()) return false;
+	if (!Pool.CanChangeTiles() || !CanBuildAt(vPos)) return false;
 
 	const STileData& Data = m_aTiles[vPos.y * m_vSize.x + vPos.x];
 	const int nHeight = Data.m_aHeights[0];
@@ -45,6 +45,8 @@ bool CTiledMap::CanAddPoolTile(const CPool& Pool, IntVec vPos, uint8_t nDepth) c
 	//only a tile of this pool can be there already
 	const SPoolTile* pOldTile = FindPoolTile(vPos, nHeight);
 	if (pOldTile && pOldTile->m_nPoolID != Pool.GetID()) return false;
+	const CPoolAsset* pAsset = GetPoolAsset(Pool);
+	if (!pOldTile && pAsset && !CanPay(pAsset->GetBuildPrice())) return false; //changing the depth is free
 
 	if (!Pool.GetTiles().empty())
 	{
@@ -97,6 +99,7 @@ bool CTiledMap::AddPoolTile(CPool& Pool, IntVec vPos, uint8_t nDepth)
 		NewTile.m_nHeight = nHeight;
 		NewTile.m_nDepth = nDepth;
 		aTiles.push_back(NewTile);
+		if (const CPoolAsset* pAsset = GetPoolAsset(Pool)) PayForBuilding(pAsset->GetBuildPrice());
 		Pool.AddTile(vPos);
 		Pool.m_nHeight = nHeight;
 	}
@@ -117,6 +120,10 @@ bool CTiledMap::RemovePoolTile(IntVec vPos, int nHeight)
 	const SPoolTile* pTile = FindPoolTile(vPos, nHeight);
 	CPool* pPool = pTile ? GetPool(pTile->m_nPoolID) : nullptr;
 	if (!pPool || !pPool->CanChangeTiles() || !pPool->IsConnectedWithout(vPos)) return false;
+	const CPoolAsset* pAsset = GetPoolAsset(*pPool);
+	const int nPrice = pAsset ? pAsset->GetDestroyPrice() : 0;
+	if (!CanPay(nPrice)) return false;
+	PayForBuilding(nPrice);
 
 	std::vector<SPoolTile>& aTiles = m_aPoolTiles[vPos.y * m_vSize.x + vPos.x];
 	aTiles.erase(std::remove_if(aTiles.begin(), aTiles.end(),
@@ -135,6 +142,7 @@ bool CTiledMap::RemovePoolTile(IntVec vPos, int nHeight)
 	if (pPool->GetTiles().empty())
 	{
 		const int nID = pPool->GetID();
+		m_WalkMap.RemoveDestination(pPool->m_nDestination);
 		CSplashGame::GetInstance()->DeletePoolWindow(nID);
 		m_aPools.erase(std::remove_if(m_aPools.begin(), m_aPools.end(),
 			[&](const std::unique_ptr<CPool>& pOther) { return pOther->GetID() == nID; }), m_aPools.end());
@@ -210,14 +218,31 @@ double CTiledMap::GetPoolCapacity(const CPool& Pool) const
 
 void CTiledMap::UpdatePoolWater()
 {
+	const CCalendar& Calendar = m_Park.GetCalendar();
+	const std::vector<int> aSwimmers = m_Guests.CountSwimmers();
 	for (const std::unique_ptr<CPool>& pPool : m_aPools)
 	{
 		const CPoolAsset* pAsset = GetPoolAsset(*pPool);
 		if (!pAsset) continue;
 
-		if (pPool->GetState() == EPoolState::Filling || pPool->GetState() == EPoolState::Draining)
+		if (pPool->GetState() == EPoolState::Draining || (pPool->GetState() == EPoolState::Filling && GetPoolProblem(*pPool) == EPoolProblem::None))
 		{
-			pPool->Update(GetGameFrame(), GetPoolCapacity(*pPool));
+			m_Park.BuyWater(pPool->Update(GetGameFrame(), GetPoolCapacity(*pPool), GetPoolFillRate(*pPool), Calendar.GetTapTemperature()));
+		}
+		if (pPool->GetState() == EPoolState::Filled && pPool->GetReplacement() > 0 && GetPoolProblem(*pPool) == EPoolProblem::None)
+		{
+			m_Park.BuyWater(pPool->ReplaceWater(GetGameFrame(), GetPoolFillRate(*pPool), Calendar.GetTapTemperature()));
+		}
+		if (pPool->GetState() == EPoolState::Filled || pPool->GetState() == EPoolState::Filling) m_Park.RunFilters(GetPoolMonthlyCost(*pPool), GetGameFrame());
+		m_Park.BuyHeat(pPool->UpdateTemperature(GetGameFrame(), Calendar.GetOutsideTemperature(), GetPoolHeatPower(*pPool)));
+		const int nDestination = pPool->m_nDestination;
+		pPool->UpdateDirt(GetGameFrame(), nDestination >= 0 && nDestination < (int)aSwimmers.size() ? aSwimmers[nDestination] : 0, GetPoolCleanRate(*pPool));
+		m_WalkMap.SetDestinationWater(nDestination, pPool->GetWater()->m_fTemperature, pPool->GetWater()->m_fDirt);
+
+		if ((pPool->GetState() == EPoolState::Filled) != pPool->m_bShownOpen)
+		{
+			pPool->m_bShownOpen = !pPool->m_bShownOpen;
+			for (const IntVec& vTile : pPool->GetTiles()) MarkWalkChanged(vTile);
 		}
 
 		//the deep parts are filled first: look for the highest surface that this much water can reach
@@ -238,6 +263,85 @@ void CTiledMap::UpdatePoolWater()
 	}
 }
 
+std::vector<const SPipe*> CTiledMap::GetPoolPumps(const CPool& Pool, bool bWorking) const
+{
+	std::vector<const SPipe*> aPumps;
+	for (const IntVec& vTile : Pool.GetTiles())
+	{
+		for (int i = 0; i < 4; ++i)
+		{
+			const SPipe* pPipe = FindPipe({ vTile + g_aWalkDirections[i], Pool.m_nHeight - 1 });
+			if (!pPipe || !pPipe->m_pPart || pPipe->m_pPart->GetWaterPart() != EWaterPart::Pump) continue;
+			if (bWorking && m_Park.IsBrokenAt(vTile + g_aWalkDirections[i])) continue;
+			if (std::find(aPumps.begin(), aPumps.end(), pPipe) == aPumps.end()) aPumps.push_back(pPipe);
+		}
+	}
+	return aPumps;
+}
+
+EPoolProblem CTiledMap::GetPoolProblem(const CPool& Pool) const
+{
+	if (GetPoolPumps(Pool, false).empty()) return EPoolProblem::NoPump;
+	const std::vector<const SPipe*> aPumps = GetPoolPumps(Pool, true);
+	if (aPumps.empty()) return EPoolProblem::Broken;
+	const bool bWater = std::any_of(aPumps.begin(), aPumps.end(), [](const SPipe* pPump) { return pPump->m_bWater; });
+	return bWater ? EPoolProblem::None : EPoolProblem::NoWater;
+}
+
+double CTiledMap::GetPoolFillRate(const CPool& Pool) const
+{
+	double fRate = 0;
+	for (const SPipe* pPump : GetPoolPumps(Pool, true))
+	{
+		if (pPump->m_bWater) fRate += pPump->m_pPart->GetFillRate();
+	}
+	return fRate;
+}
+
+std::vector<const CAsset*> CTiledMap::GetPoolDevices(const CPool& Pool, bool bWorking) const
+{
+	std::vector<const CAsset*> aDevices;
+	std::vector<IntVec> aChecked;
+	for (const IntVec& vTile : Pool.GetTiles())
+	{
+		for (const IntVec& vDirection : g_aWalkDirections)
+		{
+			const IntVec vNext = vTile + vDirection;
+			if (vNext.x < 0 || vNext.x >= m_vSize.x || vNext.y < 0 || vNext.y >= m_vSize.y) continue;
+			for (const SPlacedObject& Object : m_aObjects[vNext.y * m_vSize.x + vNext.x])
+			{
+				if (!Object.m_pAsset->IsPoolDevice() || Object.m_nHeight != Pool.m_nHeight * 16) continue;
+				if (std::find(aChecked.begin(), aChecked.end(), vNext) != aChecked.end()) continue;
+				aChecked.push_back(vNext);
+				if (bWorking && m_Park.IsBrokenAt(vNext)) continue;
+				aDevices.push_back(Object.m_pAsset);
+			}
+		}
+	}
+	return aDevices;
+}
+
+double CTiledMap::GetPoolHeatPower(const CPool& Pool) const
+{
+	double fPower = 0;
+	for (const CAsset* pDevice : GetPoolDevices(Pool, true)) fPower += pDevice->GetHeatPower();
+	return fPower;
+}
+
+int CTiledMap::GetPoolMonthlyCost(const CPool& Pool) const
+{
+	int nCost = 0;
+	for (const CAsset* pDevice : GetPoolDevices(Pool, true)) nCost += pDevice->GetMonthlyCost();
+	return nCost;
+}
+
+double CTiledMap::GetPoolCleanRate(const CPool& Pool) const
+{
+	double fRate = 0;
+	for (const CAsset* pDevice : GetPoolDevices(Pool, true)) fRate += pDevice->GetCleanRate();
+	return fRate;
+}
+
 void CTiledMap::SetPoolToBuild(uint8_t nPoolType)
 {
 	m_nPoolToBuild = nPoolType;
@@ -253,9 +357,39 @@ const SPoolTile* CTiledMap::FindPoolTile(IntVec vPos, int nHeight) const
 	return nullptr;
 }
 
+const SPoolTile* CTiledMap::FindPoolNextTo(IntVec vPos, const SRoad& Road, int nEdge) const
+{
+	const int nFirst = Road.GetCornerHeight(nEdge), nSecond = Road.GetCornerHeight((nEdge + 1) % 4);
+	const IntVec vNext = vPos + g_aWalkDirections[nEdge];
+	const SPoolTile* pTile = nFirst == nSecond ? FindPoolTile(vNext, nFirst) : nullptr;
+	if (!pTile || IsWayClosed(vPos, nEdge, nFirst, nSecond)) return nullptr;
+	return pTile;
+}
+
+const SRoad* CTiledMap::FindRoadNextToPool(IntVec vPos, const SPoolTile& Tile, int nEdge) const
+{
+	const IntVec vNext = vPos + g_aWalkDirections[nEdge];
+	const SRoad* pRoad = FindRoad(vNext, (nEdge + 2) % 4, Tile.m_nHeight);
+	return pRoad && FindPoolNextTo(vNext, *pRoad, (nEdge + 2) % 4) == &Tile ? pRoad : nullptr;
+}
+
+bool CTiledMap::IsPoolOpen(const SPoolTile& Tile) const
+{
+	const CPool* pPool = GetPool(Tile.m_nPoolID);
+	return pPool && pPool->GetState() == EPoolState::Filled;
+}
+
+int CTiledMap::GetPoolWaterDepth(const SPoolTile& Tile) const
+{
+	const CPool* pPool = GetPool(Tile.m_nPoolID);
+	const CPoolAsset* pAsset = pPool ? GetPoolAsset(*pPool) : nullptr;
+	return pAsset ? pAsset->GetWaterDepth() : 0;
+}
+
 void CTiledMap::UpdatePoolTiles(IntVec vPos)
 {
 	static const IntVec s_aDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } }; //over edge i, same sides as the cliffs
+	MarkWalkChanged(vPos);
 
 	for (SPoolTile& Pool : m_aPoolTiles[vPos.y * m_vSize.x + vPos.x])
 	{
@@ -280,6 +414,7 @@ void CTiledMap::UpdatePoolTiles(IntVec vPos)
 		}
 	}
 	UpdatePoolSprites(vPos);
+	UpdatePipeSprites(vPos); //their posts don't stand in a pool
 }
 
 void CTiledMap::UpdatePoolSprites(IntVec vPos)

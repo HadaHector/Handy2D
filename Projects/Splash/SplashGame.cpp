@@ -8,6 +8,8 @@
 #include "Map/TiledMap.h"
 #include "Assets/Asset.h"
 #include "Gui/PoolWindow.h"
+#include "Gui/GuestWindow.h"
+#include "Gui/FacilityWindow.h"
 #include "Gui/Toolbar.h"
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -38,7 +40,18 @@ bool CSplashGame::Load()
 	CDataStore::GetInstance().LoadFile("assets/tree.json");
 	CDataStore::GetInstance().LoadFile("assets/bush.json");
 	CDataStore::GetInstance().LoadFile("assets/fence.json");
+	CDataStore::GetInstance().LoadFile("assets/parkfence.json");
+	CDataStore::GetInstance().LoadFile("assets/pipe.json");
+	CDataStore::GetInstance().LoadFile("assets/intake.json");
+	CDataStore::GetInstance().LoadFile("assets/pump.json");
+	CDataStore::GetInstance().LoadFile("assets/heater.json");
+	CDataStore::GetInstance().LoadFile("assets/filter.json");
 	CDataStore::GetInstance().LoadFile("assets/path.json");
+	CDataStore::GetInstance().LoadFile("assets/sundeck.json");
+	for (const char* sFacility : { "entrance", "changing", "toilet", "food", "drink" })
+	{
+		CDataStore::GetInstance().LoadFile(std::string("assets/") + sFacility + ".json");
+	}
 	CDataStore::GetInstance().LoadFile("assets/wooden.json");
 	CDataStore::GetInstance().LoadFile("assets/concrete.json");
 	CDataStore::GetInstance().LoadFile("assets/testpool.json");
@@ -49,6 +62,7 @@ bool CSplashGame::Load()
 
 	SDLManager::SetClearColor(0, 0, 0, 1);
 	
+	CTexture::LoadTexture("resources/broken.png", "broken", true);
 	CTexture::LoadTexture("resources/box0.png", "box0");
 	CTexture::LoadTexture("resources/box1.png", "box1");
 	CTexture::LoadTexture("resources/box2.png", "box2");
@@ -122,6 +136,48 @@ void CSplashGame::OpenPoolWindow(int nPoolID)
 }
 
 
+void CSplashGame::OpenFacilityWindow(int nFacilityID)
+{
+	PGuiElement& pWindow = m_mFacilityWindows[nFacilityID];
+	if (!pWindow)
+	{
+		//next to the mouse, but completely on the screen
+		pWindow = CFacilityWindow::Create(m_pTiledMap, nFacilityID);
+		const IntVec vMaxPos = m_pGui->GetRect().GetSize() - pWindow->GetSize();
+		const IntVec vPos = Input::GetMousePos() + IntVec(20, 20);
+		pWindow->SetPosition({ (std::max)(0, (std::min)(vPos.x, vMaxPos.x)), (std::max)(0, (std::min)(vPos.y, vMaxPos.y)) });
+	}
+	m_pGui->GetRootElement()->AddChild(pWindow);
+}
+
+void CSplashGame::DeleteFacilityWindow(int nFacilityID)
+{
+	auto it = m_mFacilityWindows.find(nFacilityID);
+	if (it == m_mFacilityWindows.end()) return;
+	it->second->Remove();
+	m_mFacilityWindows.erase(it);
+}
+
+void CSplashGame::OpenGuestWindow(uint32_t nGuestID)
+{
+	//the closed ones are forgotten, there can be many guests
+	for (auto it = m_mGuestWindows.begin(); it != m_mGuestWindows.end();)
+	{
+		if (std::static_pointer_cast<CGuiWindow>(it->second)->IsOpen()) ++it;
+		else it = m_mGuestWindows.erase(it);
+	}
+	PGuiElement& pWindow = m_mGuestWindows[nGuestID];
+	if (!pWindow)
+	{
+		//next to the mouse, but completely on the screen
+		pWindow = CGuestWindow::Create(m_pTiledMap, nGuestID);
+		const IntVec vMaxPos = m_pGui->GetRect().GetSize() - pWindow->GetSize();
+		const IntVec vPos = Input::GetMousePos() + IntVec(20, 20);
+		pWindow->SetPosition({ (std::max)(0, (std::min)(vPos.x, vMaxPos.x)), (std::max)(0, (std::min)(vPos.y, vMaxPos.y)) });
+	}
+	m_pGui->GetRootElement()->AddChild(pWindow);
+}
+
 void CSplashGame::DeletePoolWindow(int nPoolID)
 {
 	auto it = m_mPoolWindows.find(nPoolID);
@@ -182,6 +238,17 @@ void CSplashGame::LoadMap()
 		Window.second->Remove();
 	}
 	m_mPoolWindows.clear();
+	for (auto& Window : m_mFacilityWindows)
+	{
+		Window.second->Remove();
+	}
+	m_mFacilityWindows.clear();
+	//the guests are new too
+	for (auto& Window : m_mGuestWindows)
+	{
+		Window.second->Remove();
+	}
+	m_mGuestWindows.clear();
 }
 
 void CSplashGame::Resize()

@@ -50,6 +50,8 @@ struct STileSpriteData
 		Support2,
 		Support3,
 		SupportMiddle,
+		Pipe, //the ones below the ground are only visible in the underground view, their m_sData is pipeunder
+		Grid, //the outline of the ground, only in the underground view
 		Guest, //the people, in the tile where their feet are
 		LAST
 	};
@@ -85,6 +87,8 @@ struct SGuestSprite
 	float m_fX = 0, m_fY = 0; //the place in its tile, from 0 to 1
 	int m_nHeight = 0; //in pixels, also the sort height
 	uint8_t m_nLook = 0;
+	uint32_t m_nGuest = 0; //its ID
+	bool m_bStaff = false; //it isn't a guest, its look is in m_aStaffLooks
 };
 
 class CTiledMapRenderer : public CRenderLayer
@@ -136,7 +140,14 @@ public:
 	std::vector<SGuestSprite> m_aGuestSprites;
 	std::vector<int> m_aGuestTileStart;
 	std::vector<std::shared_ptr<CImageSprite>> m_aGuestLooks; //by SGuestSprite::m_nLook, shared by all the guests
+	std::vector<std::shared_ptr<CImageSprite>> m_aStaffLooks;
 
+	//The underground view: the ground is dark with a grid, what stands on it is faint, and the pipes are visible through everything.
+	//The overlay is drawn over all of them, in this order. The previews don't have any of this
+	bool m_bUnderground = false;
+	std::vector<std::pair<IntVec, SSpriteData>> m_aOverlay;
+
+	uint32_t GetGuestUnderCursor() const { return m_nGuestUnderCursor; } //the ID of the topmost guest at the mouse, 0: none
 	IntVec GetTileUnderCursor() const { return m_vTileUnderCursor; } //the tile of the topmost sprite at the mouse, {-1,-1}: none
 
 	const SSpriteHit& GetSurfaceUnderCursor() const { return m_SurfaceUnderCursor; } //the same, but only the ground, the roads, the water and the cliffs, whatever is standing in front of them
@@ -148,11 +159,14 @@ private:
 	IntVec GetViewSize(int nZoom) const;
 	std::shared_ptr<CImageSprite> MakeGhostSprite(CImageSprite& Original);
 	void RenderTiles(const CRenderLayer& Layer, const SMapView& View, bool bPreview);
-	void RenderGuests(const CRenderLayer& Layer, int nTile, IntVec vTilePos, int nRotation, int nFrom, int nTo) const; //the ones of a tile in this layer
+	void RenderUnderground(const CRenderLayer& Layer, const SMapView& View, IntVec vFrom, IntVec vTo, IntVec vStep); //the pipes and the overlay, vFrom...: the order of the tiles
+	void RenderGuests(const CRenderLayer& Layer, int nTile, IntVec vTilePos, int nRotation, int nFrom, int nTo, bool bPreview); //the ones of a tile in this layer
 	IntRect GetTileBounds(const std::vector<IntVec>& aTiles, int nLevel) const; //the rectangle around them if the origin of the view is 0,0
 	IntVec ViewToCamera(IntVec vPos) const; //GetTileScreenCoordPixel backwards, rounded
 
 	IntVec m_vCameraPos;
+	uint32_t m_nGuestUnderCursor = 0;
+	size_t m_nSpritesBelowGuest = 0; //how many of m_aSpritesUnderCursor were drawn before that guest
 	int m_nRotation = 0;
 	int m_nZoom = 0;
 	CRenderTarget m_ZoomTarget; //the zoomed map is drawn in its original size first, so the tiles always fit together

@@ -1,0 +1,31 @@
+{
+	"drink": {
+		"$type": "CAsset",
+		"buildprice": 200,
+		"destroyprice": 20,
+		"spriteheight": 40,
+		"spriteslot": "object",
+		"sprites": [
+			"resources/facilities/drink.png"
+		],
+		"boxes": [
+			{
+				"x": 0,
+				"y": 0,
+				"bottom": 0,
+				"sizex": 16,
+				"sizey": 16,
+				"height": 32
+			}
+		],
+		"facility": {
+			"type": "drink",
+			"name": "Drink stand",
+			"price": 300,
+			"cost": 100,
+			"capacity": 4,
+			"usetime": 4,
+			"inside": false
+		}
+	}
+}

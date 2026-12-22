@@ -1,0 +1,24 @@
+{
+	"intake": {
+		"$type": "CAsset",
+		"buildprice": 500,
+		"destroyprice": 50,
+		"spriteheight": 40,
+		"spriteslot": "object",
+		"sprites": [
+			"resources/facilities/intake.png"
+		],
+		"boxes": [
+			{
+				"x": 0,
+				"y": 0,
+				"bottom": 0,
+				"sizex": 16,
+				"sizey": 16,
+				"height": 24
+			}
+		],
+		"waterpart": "intake",
+		"undergroundsprite": "resources/pipes/intake.png"
+	}
+}

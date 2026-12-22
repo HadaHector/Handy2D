@@ -1,0 +1,30 @@
+{
+	"toilet": {
+		"$type": "CAsset",
+		"buildprice": 200,
+		"destroyprice": 20,
+		"spriteheight": 40,
+		"spriteslot": "object",
+		"sprites": [
+			"resources/facilities/toilet.png"
+		],
+		"boxes": [
+			{
+				"x": 0,
+				"y": 0,
+				"bottom": 0,
+				"sizex": 16,
+				"sizey": 16,
+				"height": 32
+			}
+		],
+		"facility": {
+			"type": "toilet",
+			"name": "Toilet",
+			"price": 50,
+			"capacity": 4,
+			"usetime": 6,
+			"inside": true
+		}
+	}
+}

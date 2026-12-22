@@ -1,8 +1,23 @@
 #include "WalkMap.h"
 #include "TiledMap.h"
+#include "Assets/RoadAsset.h"
 #include <map>
 
 const IntVec g_aWalkDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } };
+
+Vec GetStepPoint(IntVec vTile, int nEdge, float fSide, float fAlong)
+{
+	Vec vInTile; //right of the direction (x,y) is (-y,x)
+	switch (nEdge)
+	{
+	case 0: vInTile = Vec(fSide, fAlong); break;
+	case 1: vInTile = Vec(fAlong, fSide); break;
+	case 2: vInTile = Vec(1 - fSide, fAlong); break;
+	default: vInTile = Vec(fAlong, 1 - fSide); break;
+	}
+	const IntVec vNext = vTile + g_aWalkDirections[nEdge];
+	return Vec(vNext.x + vInTile.x, vNext.y + vInTile.y);
+}
 
 float SWalkSurface::GetHeight(float u, float v) const
 {
@@ -46,7 +61,8 @@ void CWalkMap::Update()
 	if (m_nExitDestination < 0)
 	{
 		SDestination Exits;
-		Exits.m_bExit = true;
+		Exits.m_eType = EDestinationType::Exit;
+		Exits.m_sName = "the exit";
 		m_aDestinations.push_back(Exits);
 		m_nExitDestination = (int)m_aDestinations.size() - 1;
 	}
@@ -58,7 +74,10 @@ void CWalkMap::Update()
 	}
 
 	//The surfaces got new indices, every field is made again. Later this can be spread over frames, and skipped for the fields the change can't affect
-	for (SDestination& Destination : m_aDestinations) UpdateField(Destination);
+	for (SDestination& Destination : m_aDestinations)
+	{
+		if (Destination.m_eType != EDestinationType::Unused) UpdateField(Destination);
+	}
 }
 
 void CWalkMap::UpdateChunk(int nChunk)
@@ -70,7 +89,7 @@ void CWalkMap::UpdateChunk(int nChunk)
 	Chunk.m_aFirst.assign(s_nWalkChunkSize * s_nWalkChunkSize + 1, 0);
 	const IntVec vOrigin = { (nChunk % m_vChunks.x) * s_nWalkChunkSize, (nChunk / m_vChunks.x) * s_nWalkChunkSize };
 
-	//the surfaces: one for every road, with its links
+	//the surfaces: one for every road and pool tile, with its links
 	for (int nTile = 0; nTile < s_nWalkChunkSize * s_nWalkChunkSize; ++nTile)
 	{
 		Chunk.m_aFirst[nTile] = (uint16_t)Chunk.m_aSurfaces.size();
@@ -81,23 +100,47 @@ void CWalkMap::UpdateChunk(int nChunk)
 			SWalkSurface Surface;
 			Surface.m_nLevel = (int16_t)Road.m_nHeight;
 			Surface.m_nSlope = (int8_t)Road.m_nSlope;
+			Surface.m_bSunbathing = m_Map.IsSunbathingRoad(Road);
 			for (int i = 0; i < 4; ++i)
 			{
-				//connected roads, if a railing doesn't close the way, on either side of the edge
+				if (const SPoolTile* pPoolTile = m_Map.FindPoolNextTo(vPos, Road, i))
+				{
+					if (!m_Map.IsPoolOpen(*pPoolTile)) continue;
+					Surface.m_nWaterLinks |= 1 << i;
+					Surface.m_aNextLevel[i] = (int16_t)pPoolTile->m_nHeight;
+					continue;
+				}
+				//connected roads, if no railing or fence closes the way
 				if (!Road.IsConnected(i)) continue;
 				const int nFirst = Road.GetCornerHeight(i), nSecond = Road.GetCornerHeight((i + 1) % 4);
 				const IntVec vNext = vPos + g_aWalkDirections[i];
 				const SRoad* pNext = m_Map.FindRoad(vNext, (i + 2) % 4, Road.GetEdgeHeight(i));
-				if (!pNext || m_Map.IsRailingAt(vPos, i, nFirst, nSecond) || m_Map.IsRailingAt(vNext, (i + 2) % 4, nSecond, nFirst)) continue;
+				if (!pNext || m_Map.IsWayClosed(vPos, i, nFirst, nSecond)) continue;
 				Surface.m_nLinks |= 1 << i;
 				Surface.m_aNextLevel[i] = (int16_t)pNext->m_nHeight;
+			}
+			Chunk.m_aSurfaces.push_back(Surface);
+		}
+		for (const SPoolTile& Tile : m_Map.GetPoolTiles(vPos))
+		{
+			SWalkSurface Surface;
+			Surface.m_nLevel = (int16_t)Tile.m_nHeight;
+			Surface.m_bWater = true;
+			Surface.m_bSwimming = m_Map.IsPoolOpen(Tile);
+			Surface.m_nWaterDepth = (uint8_t)m_Map.GetPoolWaterDepth(Tile);
+			for (int i = 0; i < 4; ++i)
+			{
+				//over the pool, or out of it
+				if (!Tile.IsConnected(i) && !m_Map.FindRoadNextToPool(vPos, Tile, i)) continue;
+				Surface.m_nLinks |= 1 << i;
+				Surface.m_aNextLevel[i] = Tile.IsConnected(i) ? (int16_t)Tile.m_nHeight : (int16_t)m_Map.FindRoadNextToPool(vPos, Tile, i)->m_nHeight;
 			}
 			Chunk.m_aSurfaces.push_back(Surface);
 		}
 	}
 	Chunk.m_aFirst[s_nWalkChunkSize * s_nWalkChunkSize] = (uint16_t)Chunk.m_aSurfaces.size();
 
-	//The regions: flood fill over the links that stay in the chunk. Over 256 regions the rest is put into the last one
+	//The regions: flood fill over the links that stay in the chunk, the water and the land are always separate. Over 256 regions the rest is put into the last one
 	const int nNone = -1;
 	std::vector<int> aRegions(Chunk.m_aSurfaces.size(), nNone);
 	auto FindInChunk = [&](IntVec vLocal, int nLevel)
@@ -131,7 +174,7 @@ void CWalkMap::UpdateChunk(int nChunk)
 					const IntVec vNext = vLocal + g_aWalkDirections[i];
 					if (vNext.x < 0 || vNext.x >= s_nWalkChunkSize || vNext.y < 0 || vNext.y >= s_nWalkChunkSize) continue;
 					const int nNext = FindInChunk(vNext, Surface.m_aNextLevel[i]);
-					if (nNext == nNone || aRegions[nNext] != nNone) continue;
+					if (nNext == nNone || aRegions[nNext] != nNone || Chunk.m_aSurfaces[nNext].m_bWater != Surface.m_bWater) continue;
 					aRegions[nNext] = nRegion;
 					aQueue.push_back({ nNext, vNext });
 				}
@@ -164,7 +207,7 @@ void CWalkMap::UpdatePortals()
 			if (!Surface.HasLink(nEdge)) continue;
 			const IntVec vNext = vPos + g_aWalkDirections[nEdge];
 			const SWalkSurface* pNext = FindSurface(vNext, Surface.m_aNextLevel[nEdge]);
-			if (!pNext) continue;
+			if (!pNext || pNext->m_bWater != Surface.m_bWater) continue; //the portals don't have the ways out of the water
 			const std::pair<int, int> Pair = { nChunk * 256 + Surface.m_nRegion, GetRegionID(vNext, *pNext) };
 			auto it = mOpen.find(Pair);
 			if (it != mOpen.end())
@@ -237,13 +280,35 @@ int CWalkMap::GetSurfaceIndex(IntVec vPos, int nLevel) const
 	return -1;
 }
 
-int CWalkMap::AddDestination(const std::vector<std::pair<IntVec, int>>& aPlaces)
+int CWalkMap::AddDestination(EDestinationType eType, int nObjectID, const std::string& sName)
 {
 	SDestination Destination;
-	Destination.m_aPlaces = aPlaces;
+	Destination.m_eType = eType;
+	Destination.m_nObjectID = nObjectID;
+	Destination.m_sName = sName;
 	m_aDestinations.push_back(Destination);
 	m_bChanged = true; //its field is made with the walk map
 	return (int)m_aDestinations.size() - 1;
+}
+
+void CWalkMap::SetDestinationPlaces(int nDestination, const std::vector<std::pair<IntVec, int>>& aPlaces)
+{
+	m_aDestinations[nDestination].m_aPlaces = aPlaces;
+	m_bChanged = true;
+}
+
+void CWalkMap::RemoveDestination(int nDestination)
+{
+	if (nDestination < 0 || nDestination >= (int)m_aDestinations.size()) return;
+	m_aDestinations[nDestination] = SDestination();
+	m_bChanged = true;
+}
+
+void CWalkMap::ClearDestinations()
+{
+	m_aDestinations.clear();
+	m_nExitDestination = -1;
+	m_bChanged = true;
 }
 
 void CWalkMap::UpdateField(SDestination& Destination)

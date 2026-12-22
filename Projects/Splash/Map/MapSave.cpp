@@ -44,6 +44,41 @@ namespace
 		}
 	};
 
+	//what the object doesn't have, it is found by its tile
+	struct SSavedMachine
+	{
+		int m_nX = 0, m_nY = 0;
+		double m_fAge = 0;
+		bool m_bBroken = false;
+		double m_fRepaired = 0;
+
+		void DefineSchema(CIOSchema& Schema)
+		{
+			IO_MEMBER(m_nX, "x");
+			IO_MEMBER(m_nY, "y");
+			IO_MEMBER(m_fAge, "age");
+			IO_MEMBER(m_bBroken, "broken");
+			IO_MEMBER(m_fRepaired, "repaired");
+		}
+	};
+
+	struct SSavedWorker
+	{
+		int m_nID = 0;
+		std::string m_sName;
+		double m_fX = 0, m_fY = 0;
+		int m_nLevel = 0;
+
+		void DefineSchema(CIOSchema& Schema)
+		{
+			IO_MEMBER(m_nID, "id");
+			IO_MEMBER(m_sName, "name");
+			IO_MEMBER(m_fX, "x");
+			IO_MEMBER(m_fY, "y");
+			IO_MEMBER(m_nLevel, "level");
+		}
+	};
+
 	struct SSavedEdge
 	{
 		int m_nX = 0, m_nY = 0;
@@ -82,6 +117,26 @@ namespace
 		}
 	};
 
+	//what a facility has besides its object, that is one of the saved objects
+	struct SSavedFacility
+	{
+		int m_nX = 0, m_nY = 0;
+		std::string m_sName;
+		int m_nPrice = 0; //in cents
+		int m_nVisitors = 0;
+		std::string m_sIncome; //in cents. The numbers of the format are only 32 bit integers
+
+		void DefineSchema(CIOSchema& Schema)
+		{
+			IO_MEMBER(m_nX, "x");
+			IO_MEMBER(m_nY, "y");
+			IO_MEMBER(m_sName, "name");
+			IO_MEMBER(m_nPrice, "price");
+			IO_MEMBER(m_nVisitors, "visitors");
+			IO_MEMBER(m_sIncome, "income");
+		}
+	};
+
 	struct SSavedPoolTile
 	{
 		int m_nX = 0, m_nY = 0;
@@ -99,6 +154,19 @@ namespace
 		}
 	};
 
+	struct SSavedPipe
+	{
+		int m_nX = 0, m_nY = 0;
+		int m_nLevel = 0;
+
+		void DefineSchema(CIOSchema& Schema)
+		{
+			IO_MEMBER(m_nX, "x");
+			IO_MEMBER(m_nY, "y");
+			IO_MEMBER(m_nLevel, "level");
+		}
+	};
+
 	struct SSavedPool
 	{
 		int m_nID = 0;
@@ -107,6 +175,9 @@ namespace
 		EPoolState m_eState = EPoolState::Empty;
 		double m_fWater = 0;
 		double m_fDirt = 0;
+		double m_fTemperature = 0;
+		int m_nTarget = 28;
+		int m_nReplacement = 0;
 
 		void DefineSchema(CIOSchema& Schema)
 		{
@@ -116,6 +187,31 @@ namespace
 			IO_MEMBER(m_eState, "state");
 			IO_MEMBER(m_fWater, "water");
 			IO_MEMBER(m_fDirt, "dirt");
+			IO_MEMBER(m_fTemperature, "temperature");
+			IO_MEMBER(m_nTarget, "targettemperature");
+			IO_MEMBER(m_nReplacement, "replacement");
+		}
+	};
+
+	//in cents
+	struct SSavedMonth
+	{
+		std::string m_sEntrance, m_sChanging, m_sToilet, m_sFood, m_sDrink, m_sFoodSupplies, m_sDrinkSupplies, m_sWater, m_sHeating, m_sFilters, m_sWages, m_sBuilding;
+
+		void DefineSchema(CIOSchema& Schema)
+		{
+			IO_MEMBER(m_sEntrance, "entrance");
+			IO_MEMBER(m_sChanging, "changing");
+			IO_MEMBER(m_sToilet, "toilet");
+			IO_MEMBER(m_sFood, "food");
+			IO_MEMBER(m_sDrink, "drink");
+			IO_MEMBER(m_sFoodSupplies, "foodsupplies");
+			IO_MEMBER(m_sDrinkSupplies, "drinksupplies");
+			IO_MEMBER(m_sWater, "water");
+			IO_MEMBER(m_sHeating, "heating");
+			IO_MEMBER(m_sFilters, "filters");
+			IO_MEMBER(m_sWages, "wages");
+			IO_MEMBER(m_sBuilding, "building");
 		}
 	};
 
@@ -135,12 +231,25 @@ namespace
 		std::vector<std::vector<int>> m_aHeights;
 		std::vector<std::vector<int>> m_aGround;
 		std::vector<std::vector<int>> m_aWater;
+		std::vector<std::vector<int>> m_aOwned; //1: the land of the park
 
 		std::vector<SSavedObject> m_aObjects;
 		std::vector<SSavedEdge> m_aEdges;
 		std::vector<SSavedRoad> m_aRoads;
 		std::vector<SSavedPoolTile> m_aPoolTiles;
 		std::vector<SSavedPool> m_aPools;
+		std::vector<SSavedPipe> m_aPipes;
+		std::vector<SSavedFacility> m_aFacilities;
+		std::vector<SSavedMachine> m_aMachines;
+		std::vector<SSavedWorker> m_aStaff;
+		std::string m_sMoney; //in cents
+		int m_nEntranceFee = 1000;
+		int m_nFirstMonth = 3, m_nLastMonth = 10; //the season, 1: January
+		std::vector<SSavedMonth> m_aLedger; //every month since the start, the last one is the current one
+		double m_fMonthTime = 0; //seconds since the start of the current month
+		double m_fWaterBill = 0, m_fHeatingBill = 0, m_fFilterBill = 0, m_fWageBill = 0; //in cents, of the current month
+		std::vector<double> m_aOutside; //the climate, 12 months
+		double m_fTapBase = 12, m_fTapChange = 0.4;
 
 		void DefineSchema(CIOSchema& Schema)
 		{
@@ -155,11 +264,29 @@ namespace
 			IO_MEMBER(m_aHeights, "heights");
 			IO_MEMBER(m_aGround, "ground");
 			IO_MEMBER(m_aWater, "water");
+			IO_MEMBER(m_aOwned, "owned");
 			IO_MEMBER(m_aObjects, "objects");
 			IO_MEMBER(m_aEdges, "railings");
 			IO_MEMBER(m_aRoads, "roads");
 			IO_MEMBER(m_aPoolTiles, "pooltiles");
 			IO_MEMBER(m_aPools, "pools");
+			IO_MEMBER(m_aPipes, "pipes");
+			IO_MEMBER(m_aFacilities, "facilities");
+			IO_MEMBER(m_aMachines, "machines");
+			IO_MEMBER(m_aStaff, "staff");
+			IO_MEMBER(m_sMoney, "money");
+			IO_MEMBER(m_nEntranceFee, "entrancefee");
+			IO_MEMBER(m_nFirstMonth, "firstmonth");
+			IO_MEMBER(m_nLastMonth, "lastmonth");
+			IO_MEMBER(m_aLedger, "ledger");
+			IO_MEMBER(m_fMonthTime, "monthtime");
+			IO_MEMBER(m_fWaterBill, "waterbill");
+			IO_MEMBER(m_fHeatingBill, "heatingbill");
+			IO_MEMBER(m_fFilterBill, "filterbill");
+			IO_MEMBER(m_fWageBill, "wagebill");
+			IO_MEMBER(m_aOutside, "outsidetemperatures");
+			IO_MEMBER(m_fTapBase, "taptemperature");
+			IO_MEMBER(m_fTapChange, "tapchange");
 		}
 	};
 
@@ -259,17 +386,19 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 
 	for (int y = 0; y < m_vSize.y; ++y)
 	{
-		std::vector<int> aHeights, aGround, aWater;
+		std::vector<int> aHeights, aGround, aWater, aOwned;
 		for (int x = 0; x < m_vSize.x; ++x)
 		{
 			const STileData& Tile = m_aTiles[y * m_vSize.x + x];
 			aHeights.insert(aHeights.end(), Tile.m_aHeights, Tile.m_aHeights + 4);
 			aGround.push_back(Tile.m_nTileType);
 			aWater.push_back(Tile.m_nWaterHeight);
+			aOwned.push_back(Tile.m_bOwned ? 1 : 0);
 		}
 		Save.m_aHeights.push_back(aHeights);
 		Save.m_aGround.push_back(aGround);
 		Save.m_aWater.push_back(aWater);
+		Save.m_aOwned.push_back(aOwned);
 	}
 
 	for (int y = 0; y < m_vSize.y; ++y)
@@ -320,6 +449,15 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 				Saved.m_nDepth = Tile.m_nDepth;
 				Save.m_aPoolTiles.push_back(Saved);
 			}
+			for (const SPipe& Pipe : m_aPipes[nIndex])
+			{
+				if (Pipe.m_pPart) continue; //comes from its object
+				SSavedPipe Saved;
+				Saved.m_nX = x;
+				Saved.m_nY = y;
+				Saved.m_nLevel = Pipe.m_nLevel;
+				Save.m_aPipes.push_back(Saved);
+			}
 		}
 	}
 
@@ -332,7 +470,73 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 		Saved.m_eState = pPool->GetState();
 		Saved.m_fWater = pPool->GetWater()->m_fAmount;
 		Saved.m_fDirt = pPool->GetWater()->m_fDirt;
+		Saved.m_fTemperature = pPool->GetWater()->m_fTemperature;
+		Saved.m_nTarget = pPool->GetTargetTemperature();
+		Saved.m_nReplacement = pPool->GetReplacement();
 		Save.m_aPools.push_back(Saved);
+	}
+
+	for (const auto& Item : m_Park.GetFacilities())
+	{
+		SSavedFacility Saved;
+		Saved.m_nX = Item.second.m_vTile.x;
+		Saved.m_nY = Item.second.m_vTile.y;
+		Saved.m_sName = Item.second.m_sName;
+		Saved.m_nPrice = Item.second.m_nPrice;
+		Saved.m_nVisitors = Item.second.m_nVisitors;
+		Saved.m_sIncome = std::to_string(Item.second.m_nIncome);
+		Save.m_aFacilities.push_back(Saved);
+	}
+	for (const auto& Item : m_Park.GetMachines())
+	{
+		SSavedMachine Saved;
+		Saved.m_nX = Item.second.m_vTile.x;
+		Saved.m_nY = Item.second.m_vTile.y;
+		Saved.m_fAge = Item.second.m_fAge;
+		Saved.m_bBroken = Item.second.m_bBroken;
+		Saved.m_fRepaired = Item.second.m_fRepaired;
+		Save.m_aMachines.push_back(Saved);
+	}
+	for (const SWorker& Worker : m_Staff.GetWorkers())
+	{
+		if (Worker.m_bFired) continue;
+		SSavedWorker Saved;
+		Saved.m_nID = Worker.m_nID;
+		Saved.m_sName = Worker.m_sName;
+		Saved.m_fX = Worker.m_vPos.x;
+		Saved.m_fY = Worker.m_vPos.y;
+		Saved.m_nLevel = Worker.m_nLevel;
+		Save.m_aStaff.push_back(Saved);
+	}
+	Save.m_nEntranceFee = m_Park.GetEntranceFee();
+	Save.m_sMoney = std::to_string(m_Park.GetMoney());
+	Save.m_nFirstMonth = m_Park.GetCalendar().GetFirstMonth();
+	Save.m_nLastMonth = m_Park.GetCalendar().GetLastMonth();
+	Save.m_fMonthTime = m_Park.GetCalendar().GetMonthTime();
+	Save.m_fWaterBill = m_Park.GetWaterBill();
+	Save.m_fHeatingBill = m_Park.GetHeatingBill();
+	Save.m_fFilterBill = m_Park.GetFilterBill();
+	Save.m_fWageBill = m_Park.GetWageBill();
+	const SClimate& Climate = m_Park.GetCalendar().GetClimate();
+	Save.m_aOutside.assign(Climate.m_aOutside, Climate.m_aOutside + 12);
+	Save.m_fTapBase = Climate.m_fTapBase;
+	Save.m_fTapChange = Climate.m_fTapChange;
+	for (const SLedgerMonth& Month : m_Park.GetLedger())
+	{
+		SSavedMonth Saved;
+		Saved.m_sEntrance = std::to_string(Month.m_aAmounts[Ledger_Entrance]);
+		Saved.m_sChanging = std::to_string(Month.m_aAmounts[Ledger_Changing]);
+		Saved.m_sToilet = std::to_string(Month.m_aAmounts[Ledger_Toilet]);
+		Saved.m_sFood = std::to_string(Month.m_aAmounts[Ledger_Food]);
+		Saved.m_sDrink = std::to_string(Month.m_aAmounts[Ledger_Drink]);
+		Saved.m_sFoodSupplies = std::to_string(Month.m_aAmounts[Ledger_FoodSupplies]);
+		Saved.m_sDrinkSupplies = std::to_string(Month.m_aAmounts[Ledger_DrinkSupplies]);
+		Saved.m_sWater = std::to_string(Month.m_aAmounts[Ledger_Water]);
+		Saved.m_sHeating = std::to_string(Month.m_aAmounts[Ledger_Heating]);
+		Saved.m_sFilters = std::to_string(Month.m_aAmounts[Ledger_Filters]);
+		Saved.m_sWages = std::to_string(Month.m_aAmounts[Ledger_Wages]);
+		Saved.m_sBuilding = std::to_string(Month.m_aAmounts[Ledger_Building]);
+		Save.m_aLedger.push_back(Saved);
 	}
 
 	//everything is written, also what equals the defaults, so the file doesn't change its meaning when the defaults change
@@ -399,7 +603,7 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		}
 		return true;
 	};
-	if (nWidth <= 0 || nHeight <= 0 || !IsGrid(Save.m_aHeights, 4) || !IsGrid(Save.m_aGround, 1) || !IsGrid(Save.m_aWater, 1))
+	if (nWidth <= 0 || nHeight <= 0 || !IsGrid(Save.m_aHeights, 4) || !IsGrid(Save.m_aGround, 1) || !IsGrid(Save.m_aWater, 1) || !IsGrid(Save.m_aOwned, 1))
 	{
 		sError = sPath + " doesn't have a whole map in it";
 		return false;
@@ -408,6 +612,10 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 	//the old map is gone from here. The guests aren't saved yet, the same number of new ones come
 	const int nGuests = (int)m_Guests.GetCount();
 	m_Guests.Clear();
+	m_Staff.Clear();
+	m_Park.Clear();
+	m_WalkMap.ClearDestinations();
+	m_nSunDestination = -1;
 	m_Renderer.ClearSelector();
 	m_Renderer.ClearGhost();
 	m_aTiles.clear();
@@ -415,6 +623,7 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 	m_aEdges.clear();
 	m_aRoads.clear();
 	m_aPoolTiles.clear();
+	m_aPipes.clear();
 	m_aPools.clear();
 	m_Renderer.m_aTiles.clear();
 	SetSize({ nWidth, nHeight });
@@ -429,6 +638,10 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 	m_bDrawing = false;
 	m_bLandDragged = false;
 	m_nDrawnPool = 0;
+	m_bPipeDragged = false;
+	m_bPipeRouteChanged = true;
+	m_PipeTarget = SPipeCell();
+	m_aPipeRoute.clear();
 	if (m_nRoadToBuild >= m_aRoadTypes.size()) m_nRoadToBuild = 0;
 	if (m_nSupportToBuild >= m_aSupportTypes.size()) m_nSupportToBuild = 0;
 	if (m_nPoolToBuild >= m_aPoolTypes.size()) m_nPoolToBuild = 0;
@@ -448,6 +661,7 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 			Tile.m_nTileType = nType >= 0 && nType < (int)m_aTileTypes.size() ? (uint8_t)nType : 0;
 			if (Tile.m_nTileType != nType) ++nSkipped;
 			Tile.m_nWaterHeight = (std::max)(0, Save.m_aWater[y][x]);
+			Tile.m_bOwned = Save.m_aOwned[y][x] != 0;
 			UpdateTileHeight(Tile);
 		}
 	}
@@ -466,7 +680,76 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		Object.m_nCorner = (uint8_t)(Saved.m_nCorner & 3);
 		Object.m_nRotation = (uint8_t)(Saved.m_nRotation & 3);
 		m_aObjects[Saved.m_nY * nWidth + Saved.m_nX].push_back(Object);
+		if (pAsset->IsFacility()) m_Park.AddFacility(pAsset, { Saved.m_nX, Saved.m_nY }, Saved.m_nHeight / 16);
+		if (pAsset->IsMachine()) m_Park.AddMachine(pAsset, { Saved.m_nX, Saved.m_nY }, Saved.m_nHeight / 16);
 	}
+
+	for (const SSavedFacility& Saved : Save.m_aFacilities)
+	{
+		SFacility* pFacility = m_Park.FindFacilityAt({ Saved.m_nX, Saved.m_nY });
+		if (!pFacility)
+		{
+			++nSkipped;
+			continue;
+		}
+		pFacility->m_sName = Saved.m_sName;
+		pFacility->m_nPrice = (std::min)((std::max)(Saved.m_nPrice, 0), (int)CPark::s_nMaxPrice);
+		pFacility->m_nVisitors = Saved.m_nVisitors;
+		pFacility->m_nIncome = std::strtoll(Saved.m_sIncome.c_str(), nullptr, 10);
+	}
+	for (const SSavedMachine& Saved : Save.m_aMachines)
+	{
+		SMachine* pMachine = m_Park.FindMachineAt({ Saved.m_nX, Saved.m_nY });
+		if (!pMachine)
+		{
+			++nSkipped;
+			continue;
+		}
+		pMachine->m_fAge = Saved.m_fAge;
+		pMachine->m_bBroken = Saved.m_bBroken;
+		pMachine->m_fRepaired = Saved.m_fRepaired;
+	}
+	//they find their jobs again
+	for (const SSavedWorker& Saved : Save.m_aStaff)
+	{
+		SWorker Worker;
+		Worker.m_nID = Saved.m_nID;
+		Worker.m_sName = Saved.m_sName;
+		Worker.m_vPos = Vec((float)Saved.m_fX, (float)Saved.m_fY);
+		Worker.m_nLevel = Saved.m_nLevel;
+		m_Staff.Restore(Worker);
+	}
+	m_Park.SetEntranceFee(Save.m_nEntranceFee);
+	m_Park.SetMoney(std::strtoll(Save.m_sMoney.c_str(), nullptr, 10));
+	m_Park.SetSeason(Save.m_nFirstMonth, Save.m_nLastMonth);
+	std::vector<SLedgerMonth> aLedger;
+	for (const SSavedMonth& Saved : Save.m_aLedger)
+	{
+		SLedgerMonth Month;
+		Month.m_aAmounts[Ledger_Entrance] = std::strtoll(Saved.m_sEntrance.c_str(), nullptr, 10);
+		Month.m_aAmounts[Ledger_Changing] = std::strtoll(Saved.m_sChanging.c_str(), nullptr, 10);
+		Month.m_aAmounts[Ledger_Toilet] = std::strtoll(Saved.m_sToilet.c_str(), nullptr, 10);
+		Month.m_aAmounts[Ledger_Food] = std::strtoll(Saved.m_sFood.c_str(), nullptr, 10);
+		Month.m_aAmounts[Ledger_Drink] = std::strtoll(Saved.m_sDrink.c_str(), nullptr, 10);
+		Month.m_aAmounts[Ledger_FoodSupplies] = std::strtoll(Saved.m_sFoodSupplies.c_str(), nullptr, 10);
+		Month.m_aAmounts[Ledger_DrinkSupplies] = std::strtoll(Saved.m_sDrinkSupplies.c_str(), nullptr, 10);
+		Month.m_aAmounts[Ledger_Water] = std::strtoll(Saved.m_sWater.c_str(), nullptr, 10);
+		Month.m_aAmounts[Ledger_Heating] = std::strtoll(Saved.m_sHeating.c_str(), nullptr, 10);
+		Month.m_aAmounts[Ledger_Filters] = std::strtoll(Saved.m_sFilters.c_str(), nullptr, 10);
+		Month.m_aAmounts[Ledger_Wages] = std::strtoll(Saved.m_sWages.c_str(), nullptr, 10);
+		Month.m_aAmounts[Ledger_Building] = std::strtoll(Saved.m_sBuilding.c_str(), nullptr, 10);
+		aLedger.push_back(Month);
+	}
+	m_Park.SetLedger(aLedger, Save.m_fMonthTime);
+	m_Park.SetWaterBill((std::max)(0.0, Save.m_fWaterBill));
+	m_Park.SetHeatingBill((std::max)(0.0, Save.m_fHeatingBill));
+	m_Park.SetFilterBill((std::max)(0.0, Save.m_fFilterBill));
+	m_Park.SetWageBill((std::max)(0.0, Save.m_fWageBill));
+	SClimate Climate;
+	if (Save.m_aOutside.size() == 12) std::copy(Save.m_aOutside.begin(), Save.m_aOutside.end(), Climate.m_aOutside);
+	Climate.m_fTapBase = Save.m_fTapBase;
+	Climate.m_fTapChange = Save.m_fTapChange;
+	m_Park.SetClimate(Climate);
 
 	for (const SSavedEdge& Saved : Save.m_aEdges)
 	{
@@ -512,7 +795,13 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		m_aPools.push_back(std::make_unique<CPool>(Saved.m_nID, (uint8_t)Saved.m_nPoolType));
 		CPool& Pool = *m_aPools.back();
 		Pool.SetName(Saved.m_sName);
-		Pool.Restore(Saved.m_eState, Saved.m_fWater, Saved.m_fDirt);
+		SPoolWater Water;
+		Water.m_fAmount = Saved.m_fWater;
+		Water.m_fDirt = Saved.m_fDirt;
+		Water.m_fTemperature = Saved.m_fTemperature;
+		Pool.Restore(Saved.m_eState, Water);
+		Pool.SetTargetTemperature(Saved.m_nTarget);
+		Pool.SetReplacement(Saved.m_nReplacement);
 		m_nLastPoolID = (std::max)(m_nLastPoolID, Saved.m_nID);
 	}
 
@@ -533,6 +822,28 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		pPool->m_nHeight = Saved.m_nHeight;
 	}
 
+	for (const SSavedPipe& Saved : Save.m_aPipes)
+	{
+		const SPipeCell Cell({ Saved.m_nX, Saved.m_nY }, Saved.m_nLevel);
+		if (!IsOnMap(Saved.m_nX, Saved.m_nY) || Saved.m_nLevel < 0 || FindPipe(Cell))
+		{
+			++nSkipped;
+			continue;
+		}
+		AddPipe(Cell);
+	}
+	for (int y = 0; y < nHeight; ++y)
+	{
+		for (int x = 0; x < nWidth; ++x)
+		{
+			for (const SPlacedObject& Object : m_aObjects[y * nWidth + x])
+			{
+				if (Object.m_pAsset->GetWaterPart() != EWaterPart::None) AddWaterPart(Object, { x,y });
+			}
+		}
+	}
+	m_bPipesChanged = true;
+
 	//The sprites, after everything is there: the roads and pools look at their neighbours, the supports at what is below them.
 	//The connections first, the terrain draws the roads and pools again with them.
 	for (int y = 0; y < nHeight; ++y)
@@ -541,6 +852,7 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		{
 			for (SRoad& Road : m_aRoads[y * nWidth + x]) Road.m_nConnections = GetRoadConnections(Road, { x,y });
 			UpdatePoolTiles({ x,y });
+			UpdatePipeConnections({ x,y });
 		}
 	}
 	for (int y = 0; y < nHeight; ++y)

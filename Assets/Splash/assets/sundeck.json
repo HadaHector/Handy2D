@@ -1,0 +1,94 @@
+{
+	"sundeck": {
+		"$type": "CRoadAsset",
+		"buildprice": 8,
+		"destroyprice": 1,
+		"clearance": 32,
+		"flat": {
+			"closed": {
+				"image": "resources/roads/sundeck.png",
+				"rect": [
+					0,
+					0,
+					64,
+					64
+				]
+			},
+			"filled": {
+				"image": "resources/roads/sundeck.png",
+				"rect": [
+					64,
+					0,
+					64,
+					64
+				]
+			},
+			"corners": {
+				"image": "resources/roads/sundeck.png",
+				"rect": [
+					128,
+					0,
+					64,
+					64
+				]
+			},
+			"cornersbackfront": {
+				"image": "resources/roads/sundeck.png",
+				"rect": [
+					192,
+					0,
+					64,
+					64
+				]
+			},
+			"cornersleftright": {
+				"image": "resources/roads/sundeck.png",
+				"rect": [
+					256,
+					0,
+					64,
+					64
+				]
+			}
+		},
+		"slope": [
+			{
+				"image": "resources/roads/sundeck.png",
+				"rect": [
+					320,
+					0,
+					64,
+					64
+				]
+			},
+			{
+				"image": "resources/roads/sundeck.png",
+				"rect": [
+					384,
+					0,
+					64,
+					64
+				]
+			},
+			{
+				"image": "resources/roads/sundeck.png",
+				"rect": [
+					448,
+					0,
+					64,
+					64
+				]
+			},
+			{
+				"image": "resources/roads/sundeck.png",
+				"rect": [
+					512,
+					0,
+					64,
+					64
+				]
+			}
+		],
+		"sunbathing": true
+	}
+}
