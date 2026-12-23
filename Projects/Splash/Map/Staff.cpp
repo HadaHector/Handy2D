@@ -8,8 +8,32 @@ namespace
 	const float g_fWorkerSpeed = 0.9f; //tiles per second, a bit faster than the guests
 	const uint16_t g_nFar = 0xFFFF;
 	enum EStaffLook { StaffLook_Standing, StaffLook_Working, StaffLook_Count }; //side by side in the image
+	const int g_nJobs = (int)EStaffJob::Count;
+	const int g_aWages[g_nJobs] = { 400, 300 };
+	const char* g_aJobNames[g_nJobs] = { "Mechanic", "Handyman" };
+	const char* g_aJobImages[g_nJobs] = { "resources/guests/mechanic.png", "resources/guests/handyman.png" };
+
+	const int g_nSight = 5; //steps, how far the handymen see the trash
+	const float g_fPickUpTime = 1.2f, g_fEmptyTime = 4; //seconds
+	const float g_fWorthEmptying = 0.5f; //they empty the trash cans that are at least this full
+	const float g_fReach = 0.1f; //tiles, they pick up the trash from here
 
 	IntVec GetTile(Vec vPos) { return{ (int)std::floor(vPos.x), (int)std::floor(vPos.y) }; }
+}
+
+int CStaff::GetWage(EStaffJob eJob)
+{
+	return g_aWages[(int)eJob];
+}
+
+int CStaff::GetWages() const
+{
+	int nSum = 0;
+	for (const SWorker& Worker : m_aWorkers)
+	{
+		if (!Worker.m_bFired) nSum += GetWage(Worker.m_eJob);
+	}
+	return nSum;
 }
 
 const SWorker* CStaff::GetWorker(int nID) const
@@ -59,17 +83,20 @@ bool CStaff::PutToStart(SWorker& Worker)
 	Worker.m_nTargetLevel = Worker.m_nLevel;
 	Worker.m_nDirection = -1;
 	Worker.m_bRepairing = false;
+	Worker.m_bCleaning = false;
+	Worker.m_fWork = 0;
 	return true;
 }
 
-bool CStaff::Hire()
+bool CStaff::Hire(EStaffJob eJob)
 {
 	SWorker Worker;
+	Worker.m_eJob = eJob;
 	if (!PutToStart(Worker)) return false;
 	Worker.m_nID = ++m_nLastID;
 	for (int n = 1; Worker.m_sName.empty(); ++n)
 	{
-		const std::string sName = "Mechanic " + std::to_string(n);
+		const std::string sName = std::string(g_aJobNames[(int)eJob]) + " " + std::to_string(n);
 		const bool bUsed = std::any_of(m_aWorkers.begin(), m_aWorkers.end(), [&](const SWorker& Other) { return !Other.m_bFired && Other.m_sName == sName; });
 		if (!bUsed) Worker.m_sName = sName;
 	}
@@ -93,12 +120,19 @@ void CStaff::Fire(int nID)
 		Worker.m_bFired = true;
 		Worker.m_bRepairing = false;
 		Worker.m_nMachine = 0;
+		Worker.m_bCleaning = false;
+		Worker.m_fWork = 0;
 		Worker.m_fWait = 0;
 	}
 }
 
 std::string CStaff::GetStatus(const SWorker& Worker) const
 {
+	if (Worker.m_eJob == EStaffJob::Handyman)
+	{
+		if (Worker.m_fWork > 0) return Worker.m_nEmptied != 0 ? "Emptying a trash can" : "Picking up trash";
+		return Worker.m_bCleaning ? "Going to clean up" : "Looking for trash";
+	}
 	const auto it = m_Park.GetMachines().find(Worker.m_nMachine);
 	if (it == m_Park.GetMachines().end()) return "Nothing to do";
 	return (Worker.m_bRepairing ? "Repairing the " : "Going to the ") + it->second.GetName();
@@ -119,7 +153,7 @@ void CStaff::AssignJobs()
 				pNearest = nullptr; //someone is on it already
 				break;
 			}
-			if (Worker.m_bFired || Worker.m_nMachine != 0) continue;
+			if (Worker.m_bFired || Worker.m_eJob != EStaffJob::Mechanic || Worker.m_nMachine != 0) continue;
 			const uint16_t nDistance = GetDistance(Worker, Machine.m_nDestination);
 			if (nDistance >= nLeast) continue;
 			nLeast = nDistance;
@@ -140,7 +174,7 @@ int CStaff::CountUnreachable() const
 		bool bAny = false, bReached = false;
 		for (const SWorker& Worker : m_aWorkers)
 		{
-			if (Worker.m_bFired) continue;
+			if (Worker.m_bFired || Worker.m_eJob != EStaffJob::Mechanic) continue;
 			bAny = true;
 			if (GetDistance(Worker, Item.second.m_nDestination) != g_nFar) bReached = true;
 		}
@@ -170,6 +204,12 @@ bool CStaff::Move(SWorker& Worker, float fFrame)
 		Worker.m_fWait = 1;
 		return true;
 	}
+	if (Worker.m_fWork > 0)
+	{
+		Worker.m_fWork -= fFrame;
+		if (Worker.m_fWork <= 0) Clean(Worker);
+		return true;
+	}
 	if (Worker.m_fWait > 0)
 	{
 		Worker.m_fWait -= fFrame;
@@ -191,6 +231,102 @@ bool CStaff::Move(SWorker& Worker, float fFrame)
 	return true;
 }
 
+void CStaff::Clean(SWorker& Worker)
+{
+	Worker.m_fWork = 0;
+	if (Worker.m_nEmptied != 0)
+	{
+		if (SFacility* pTrashCan = m_Park.GetFacility(Worker.m_nEmptied)) pTrashCan->m_nTrash = 0;
+		Worker.m_nEmptied = 0;
+		return;
+	}
+	//the piece at its feet, if that is still there
+	std::vector<SLitter>& aLitter = m_Park.GetLitter();
+	const auto it = std::find_if(aLitter.begin(), aLitter.end(), [&](const SLitter& Litter)
+	{
+		return Litter.m_nLevel == Worker.m_nLevel && GetTile(Litter.m_vPos) == GetTile(Worker.m_vPos)
+			&& std::abs(Litter.m_vPos.x - Worker.m_vPos.x) <= g_fReach && std::abs(Litter.m_vPos.y - Worker.m_vPos.y) <= g_fReach;
+	});
+	if (it != aLitter.end()) aLitter.erase(it);
+}
+
+bool CStaff::LookForTrash(SWorker& Worker, int& nEdge)
+{
+	Worker.m_bCleaning = false;
+
+	//the surfaces near it, the nearest ones first
+	struct SPlace
+	{
+		IntVec m_vTile;
+		int m_nLevel;
+		int m_nSteps;
+		int m_nFirstEdge; //the first step to it
+	};
+	std::vector<SPlace> aPlaces = { { GetTile(Worker.m_vPos), Worker.m_nLevel, 0, -1 } };
+	for (size_t i = 0; i < aPlaces.size(); ++i)
+	{
+		const SPlace Place = aPlaces[i];
+		const SWalkSurface* pSurface = m_WalkMap.FindSurface(Place.m_vTile, Place.m_nLevel);
+		if (!pSurface) continue;
+
+		const bool bTaken = std::any_of(m_aWorkers.begin(), m_aWorkers.end(), [&](const SWorker& Other)
+		{
+			return &Other != &Worker && Other.m_bCleaning && Other.m_vCleaned == Place.m_vTile && Other.m_nCleanedLevel == Place.m_nLevel;
+		});
+		if (!bTaken)
+		{
+			const SLitter* pNearest = nullptr; //on this tile
+			float fLeast = 0;
+			for (const SLitter& Litter : m_Park.GetLitter())
+			{
+				if (Litter.m_nLevel != Place.m_nLevel || GetTile(Litter.m_vPos) != Place.m_vTile) continue;
+				const float dx = Litter.m_vPos.x - Worker.m_vPos.x, dy = Litter.m_vPos.y - Worker.m_vPos.y;
+				const float fDistance = dx * dx + dy * dy;
+				if (pNearest && fDistance >= fLeast) continue;
+				pNearest = &Litter;
+				fLeast = fDistance;
+			}
+			const SFacility* pTrashCan = m_Park.FindFacilityAt(Place.m_vTile);
+			if (pTrashCan && (!pTrashCan->IsTrashCan() || pTrashCan->m_nLevel != Place.m_nLevel
+				|| pTrashCan->m_nTrash < (std::max)(1.f, pTrashCan->GetInfo().m_nTrashCapacity * g_fWorthEmptying))) pTrashCan = nullptr;
+
+			if (pNearest || pTrashCan)
+			{
+				Worker.m_bCleaning = true;
+				Worker.m_vCleaned = Place.m_vTile;
+				Worker.m_nCleanedLevel = Place.m_nLevel;
+				nEdge = Place.m_nFirstEdge;
+				if (Place.m_nSteps > 0) return true;
+
+				//it is here: first the trash on the ground
+				if (!pNearest)
+				{
+					Worker.m_nEmptied = pTrashCan->m_nID;
+					Worker.m_fWork = g_fEmptyTime;
+				}
+				else if (fLeast <= g_fReach * g_fReach) Worker.m_fWork = g_fPickUpTime;
+				else
+				{
+					Worker.m_vTarget = pNearest->m_vPos;
+					Worker.m_nTargetLevel = Worker.m_nLevel;
+				}
+				return true;
+			}
+		}
+
+		if (Place.m_nSteps == g_nSight) continue;
+		for (int n = 0; n < 4; ++n)
+		{
+			const IntVec vNext = Place.m_vTile + g_aWalkDirections[n];
+			if (!pSurface->HasLink(n) || !m_Map.IsOwned(vNext)) continue;
+			const int nNextLevel = pSurface->m_aNextLevel[n];
+			const bool bKnown = std::any_of(aPlaces.begin(), aPlaces.end(), [&](const SPlace& Other) { return Other.m_vTile == vNext && Other.m_nLevel == nNextLevel; });
+			if (!bKnown) aPlaces.push_back({ vNext, nNextLevel, Place.m_nSteps + 1, Place.m_nFirstEdge < 0 ? n : Place.m_nFirstEdge });
+		}
+	}
+	return false;
+}
+
 bool CStaff::PickStep(SWorker& Worker)
 {
 	const IntVec vTile = GetTile(Worker.m_vPos);
@@ -205,7 +341,13 @@ bool CStaff::PickStep(SWorker& Worker)
 	const int nDestination = Worker.m_bFired ? m_WalkMap.GetExitDestination() : pMachine ? pMachine->m_nDestination : -1;
 	int aEdges[4];
 	int nEdges = 0;
-	if (Worker.m_bFired || pMachine)
+	int nCleanEdge = -1;
+	if (!Worker.m_bFired && Worker.m_eJob == EStaffJob::Handyman && LookForTrash(Worker, nCleanEdge))
+	{
+		if (nCleanEdge < 0) return true; //at its place
+		aEdges[nEdges++] = nCleanEdge;
+	}
+	else if (Worker.m_bFired || pMachine)
 	{
 		const uint16_t nHere = GetDistance(Worker, nDestination);
 		if (nHere == 0 || nHere == g_nFar)
@@ -288,8 +430,7 @@ void CStaff::Update(float fFrame)
 	AssignJobs();
 	if (fFrame > 0)
 	{
-		const int nPaid = (int)std::count_if(m_aWorkers.begin(), m_aWorkers.end(), [](const SWorker& Worker) { return !Worker.m_bFired; });
-		m_Park.PayWages(nPaid * s_nMechanicWage, fFrame);
+		m_Park.PayWages(GetWages(), fFrame);
 		for (size_t i = 0; i < m_aWorkers.size();)
 		{
 			if (Move(m_aWorkers[i], fFrame)) ++i;
@@ -304,14 +445,17 @@ void CStaff::Show()
 	if (m_aWorkers.empty()) return;
 	if (m_Renderer.m_aStaffLooks.empty())
 	{
-		const STextureRef Texture = CTexture::LoadTexture("resources/guests/mechanic.png", "", true);
-		for (int i = 0; i < StaffLook_Count; ++i)
+		for (const char* sImage : g_aJobImages)
 		{
-			std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
-			pSprite->SetTexture(Texture);
-			pSprite->SetSourceRect(IntRect(i * 10, 0, 10, 24));
-			pSprite->SetSize(Vec(10, 24));
-			m_Renderer.m_aStaffLooks.push_back(pSprite);
+			const STextureRef Texture = CTexture::LoadTexture(sImage, "", true);
+			for (int i = 0; i < StaffLook_Count; ++i)
+			{
+				std::shared_ptr<CImageSprite> pSprite = std::make_shared<CImageSprite>();
+				pSprite->SetTexture(Texture);
+				pSprite->SetSourceRect(IntRect(i * 10, 0, 10, 24));
+				pSprite->SetSize(Vec(10, 24));
+				m_Renderer.m_aStaffLooks.push_back(pSprite);
+			}
 		}
 	}
 
@@ -329,9 +473,9 @@ void CStaff::Show()
 		Sprite.m_nHeight = (int)std::lround(pSurface->GetHeight(Sprite.m_fX, Sprite.m_fY) * 16);
 		Sprite.m_bStaff = true;
 		const SMachine* pMachine = Worker.m_bRepairing ? m_Park.GetMachine(Worker.m_nMachine) : nullptr;
-		//the arm goes up and down
-		const bool bArmUp = pMachine && (int)(pMachine->m_fRepaired * pMachine->m_pAsset->GetRepairTime() * 2) % 2 == 0;
-		Sprite.m_nLook = bArmUp ? StaffLook_Working : StaffLook_Standing;
+		//the arm or the broom moves
+		const bool bWorking = pMachine ? (int)(pMachine->m_fRepaired * pMachine->m_pAsset->GetRepairTime() * 2) % 2 == 0 : Worker.m_fWork > 0 && (int)(Worker.m_fWork * 3) % 2 == 0;
+		Sprite.m_nLook = (int)Worker.m_eJob * StaffLook_Count + (bWorking ? StaffLook_Working : StaffLook_Standing);
 
 		const size_t nTile = vTile.y * vSize.x + vTile.x;
 		if (nTile + 1 >= aStart.size()) continue;

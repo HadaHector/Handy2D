@@ -36,8 +36,13 @@ PGuiWindow CStaffWindow::Create(CTiledMap* pMap)
 	pWindow->m_pUp = pWindow->AddButton({ 276, nInfo }, 55, "Up", [pThis]() { --pThis->m_nFirst; }); //Render keeps it between the limits
 	pWindow->m_pDown = pWindow->AddButton({ 335, nInfo }, 55, "Down", [pThis]() { ++pThis->m_nFirst; });
 	pWindow->m_pBroken = pWindow->AddText({ g_nMargin, nInfo + 20 }, 380, EHA_Left);
-	pWindow->AddButton({ g_nMargin, nInfo + 46 }, 220, "Hire a mechanic - $" + std::to_string(CStaff::s_nMechanicWage) + " a month",
-		[pThis]() { pThis->m_pMap->GetStaff().Hire(); });
+	const std::pair<EStaffJob, const char*> aJobs[] = { { EStaffJob::Mechanic, "Mechanic" }, { EStaffJob::Handyman, "Handyman" } };
+	for (int i = 0; i < 2; ++i)
+	{
+		const EStaffJob eJob = aJobs[i].first;
+		pWindow->AddButton({ g_nMargin + i * 192, nInfo + 46 }, 188, std::string("Hire: ") + aJobs[i].second + " - $" + std::to_string(CStaff::GetWage(eJob)) + " a month",
+			[pThis, eJob]() { pThis->m_pMap->GetStaff().Hire(eJob); });
+	}
 	return pWindow;
 }
 
@@ -95,7 +100,12 @@ void CStaffWindow::Render()
 		m_aFire[i]->SetVisible(pWorker != nullptr);
 	}
 
-	m_pCount->SetText(nCount == 0 ? "Nobody works here yet" : std::to_string(nCount) + (nCount == 1 ? " mechanic, $" : " mechanics, $") + std::to_string(nCount * CStaff::s_nMechanicWage) + " a month");
+	const int nHandymen = (int)std::count_if(aWorkers.begin(), aWorkers.end(), [](const SWorker* pWorker) { return pWorker->m_eJob == EStaffJob::Handyman; });
+	const int nMechanics = nCount - nHandymen;
+	std::string sCount;
+	if (nMechanics > 0) sCount = std::to_string(nMechanics) + (nMechanics == 1 ? " mechanic, " : " mechanics, ");
+	if (nHandymen > 0) sCount += std::to_string(nHandymen) + (nHandymen == 1 ? " handyman, " : " handymen, ");
+	m_pCount->SetText(nCount == 0 ? "Nobody works here yet" : sCount + "$" + std::to_string(Staff.GetWages()) + " a month");
 	int nBroken = 0;
 	for (const auto& Item : m_pMap->GetPark().GetMachines())
 	{

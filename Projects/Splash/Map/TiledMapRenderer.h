@@ -24,6 +24,7 @@ struct SSpriteData
 	int m_nSortHeight = 0; //height of the thing itself in pixels: inside a slot the lower ones are drawn first
 	int m_nRotation;
 	std::string m_sData;
+	int8_t m_nSide = -1; //it stands at this edge of the tile: if that is in front on the screen, it is drawn over the guests of the tile
 	Color m_Color = { 255,255,255,255 }; //tint, white leaves the sprite as it is
 };
 
@@ -88,7 +89,9 @@ struct SGuestSprite
 	int m_nHeight = 0; //in pixels, also the sort height
 	uint8_t m_nLook = 0;
 	uint32_t m_nGuest = 0; //its ID
+	uint8_t m_nItem = 0; //what is in its hand: 0: nothing, or an index into m_aItemLooks + 1
 	bool m_bStaff = false; //it isn't a guest, its look is in m_aStaffLooks
+	bool m_bLitter = false; //trash on the ground, its look is in m_aLitterLooks. The mouse doesn't hit it
 };
 
 class CTiledMapRenderer : public CRenderLayer
@@ -112,9 +115,12 @@ public:
 	void SetZoom(int nZoom, IntVec vFixedPos);
 	int GetZoom() const { return m_nZoom; }
 
-	//Draws the map around these tiles into a picture, as large as they fit into vSize. It has the rotation of the main view, but not its selector.
-	void RenderPreview(CRenderTarget& Target, IntVec vSize, const std::vector<IntVec>& aTiles, int nLevel);
+	//Draws the map around this rectangle into a picture, as large as it fits into vSize. It has the rotation of the main view, but not its selector.
+	void RenderPreview(CRenderTarget& Target, IntVec vSize, const IntRect& Bounds);
+	IntRect GetTileBounds(const std::vector<IntVec>& aTiles, int nLevel) const; //in the view, for these two
+	IntRect GetGuestBounds(Vec vPos, int nHeight) const; //the same for a guest, exactly where it is. In tiles, and in pixels
 	void LookAt(const std::vector<IntVec>& aTiles, int nLevel); //moves the camera, the tiles will be in the middle
+	void LookAt(const IntRect& Bounds);
 	int GetRotation() const { return m_nRotation; }
 	void Rotate() { m_nRotation = (m_nRotation + 1) % 4; } //to the next direction
 
@@ -128,6 +134,7 @@ public:
 	//draws the sprite in the Ground slot, over the things at the same height
 	void AddSelector(IntVec vTile, SSpriteData Sprite);
 	void ClearSelector();
+	void ClearUnderCursor(); //before the map is replaced, these point to its old tiles
 	//The ghost shows what would be built: light grey and half transparent. The mouse doesn't hit it. It can be on more tiles
 	void AddGhost(IntVec vTile, STileSpriteData::ETileSpriteSlot eSlot, SSpriteData Sprite);
 	void ClearGhost();
@@ -140,6 +147,8 @@ public:
 	std::vector<int> m_aGuestTileStart;
 	std::vector<std::shared_ptr<CImageSprite>> m_aGuestLooks; //by SGuestSprite::m_nLook, shared by all the guests
 	std::vector<std::shared_ptr<CImageSprite>> m_aStaffLooks;
+	std::vector<std::shared_ptr<CImageSprite>> m_aItemLooks;
+	std::vector<std::shared_ptr<CImageSprite>> m_aLitterLooks;
 
 	//The underground view: the ground is dark with a grid, what stands on it is faint, and the pipes are visible through everything.
 	//The overlay is drawn over all of them, in this order. The previews don't have any of this
@@ -152,15 +161,21 @@ public:
 	const SSpriteHit& GetSurfaceUnderCursor() const { return m_SurfaceUnderCursor; } //the same, but only the ground, the roads, the water and the cliffs, whatever is standing in front of them
 	const SSpriteHit& GetSpriteUnderCursor() const { return m_SpriteUnderCursor; } //the topmost sprite at the mouse, without the selector
 
+	//Dragging with the right button moves the map. So the right click is when the button is released, if the mouse didn't move meanwhile
+	bool IsRightClicked() const { return m_bRightClicked; } //in this frame, and it was pressed over the map
+
 	void Update();
 private:
+
+	void LimitCamera(); //the middle of the view stays over the map, as if the ground was flat at height 0
+	void UpdateDrag();
+	void StartDrag(); //from where the mouse and the camera are now
 
 	IntVec GetViewSize(int nZoom) const;
 	std::shared_ptr<CImageSprite> MakeGhostSprite(CImageSprite& Original);
 	void RenderTiles(const CRenderLayer& Layer, const SMapView& View, bool bPreview);
 	void RenderUnderground(const CRenderLayer& Layer, const SMapView& View, IntVec vFrom, IntVec vTo, IntVec vStep); //the pipes and the overlay, vFrom...: the order of the tiles
 	void RenderGuests(const CRenderLayer& Layer, int nTile, IntVec vTilePos, int nRotation, int nFrom, int nTo, bool bPreview); //the ones of a tile in this layer
-	IntRect GetTileBounds(const std::vector<IntVec>& aTiles, int nLevel) const; //the rectangle around them if the origin of the view is 0,0
 	IntVec ViewToCamera(IntVec vPos) const; //GetTileScreenCoordPixel backwards, rounded
 
 	IntVec m_vCameraPos;
@@ -173,6 +188,13 @@ private:
 	IntVec m_vTileSize = { 32,16 };
 	IntVec m_vTileSizePixel = { 2,1 };
 	int nTilePixels = 16;
+	bool m_bRightHeld = false; //it was pressed over the map
+	bool m_bDragged = false; //and the mouse moved since then
+	bool m_bRightClicked = false;
+	IntVec m_vDragMouse, m_vDragCamera; //where they were at the start
+	int m_nDragRotation = 0;
+	float m_fEdgeTime = 0; //how long the mouse is at the edge of the window
+	static Vec GetPlaceOnTile(float fX, float fY, int nRotation); //from the tile's corner in the view, at height 0
 
 	struct SSpriteBinding
 	{

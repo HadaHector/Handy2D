@@ -104,7 +104,7 @@ void CGuestWindow::InitOverview(const PGuiElement& pPage)
 		SGuestInfo Info;
 		if (m_pMap->GetGuests().GetInfo(m_nGuestID, Info))
 		{
-			m_pMap->m_Renderer.LookAt({ IntVec((int)std::floor(Info.m_vPos.x), (int)std::floor(Info.m_vPos.y)) }, Info.m_nLevel);
+			m_pMap->m_Renderer.LookAt(m_pMap->m_Renderer.GetGuestBounds(Info.m_vPos, Info.m_nHeight));
 		}
 	});
 	m_pSendHome = AddButton(pPage, { 96,g_vPageSize.y - 34 }, "Send home", [this]() { m_pMap->GetGuests().SendHome(m_nGuestID); });
@@ -115,7 +115,7 @@ void CGuestWindow::Render()
 	SGuestInfo Info;
 	if (!m_bGone && m_pMap->GetGuests().GetInfo(m_nGuestID, Info))
 	{
-		m_pPreview->SetTiles({ IntVec((int)std::floor(Info.m_vPos.x), (int)std::floor(Info.m_vPos.y)) }, Info.m_nLevel);
+		m_pPreview->SetGuest(Info.m_vPos, Info.m_nHeight);
 		m_pStatus->SetText(Info.m_sStatus);
 		m_aStats[Stat_Time]->SetText(FormatTime(Info.m_fTimeInPark));
 		m_aStats[Stat_Money]->SetText(FormatMoney(Info.m_nMoney));

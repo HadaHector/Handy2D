@@ -14,7 +14,7 @@
 #include "Assets/PoolAsset.h"
 #include "Assets/SupportAsset.h"
 
-//The map to try things on, until there are real levels
+//The map to try things on, it is in the list of the levels and runs behind the main menu
 
 void CTiledMap::InitTestMap()
 {
@@ -23,15 +23,8 @@ void CTiledMap::InitTestMap()
 	std::uniform_int_distribution<int> random_4(0, 3);
 
 	IntVec vMapSize = { 48,48 };
-	SetSize(vMapSize);
-	m_aTileTypes = { TDataLink<CTileAsset>("grass"), TDataLink<CTileAsset>("sand") };
-	m_aRoadTypes = { TDataLink<CRoadAsset>("path"), TDataLink<CRoadAsset>("sundeck"), TDataLink<CRoadAsset>("footbath") };
-	m_aSupportTypes = { TDataLink<CSupportAsset>("wooden"), TDataLink<CSupportAsset>("concrete") };
-	m_aPoolTypes = { TDataLink<CPoolAsset>("testpool") };
-	m_CliffType.SetName("dirt");
-	m_SelectorType.SetName("selector");
-	m_ParkFence.SetName("parkfence");
-	m_PipeType.SetName("pipe");
+	ClearMap(vMapSize);
+	AddMissingTypes();
 	m_Park.SetSeason(5, 9); //May to September
 	m_Park.SetMoney(500000); //$5000 to start with
 	SetEditing(true); //until everything is there
@@ -288,20 +281,24 @@ void CTiledMap::InitTestMap()
 		AddPath({ vMiddle.x,26 }, { vMiddle.x,29 });
 	}
 
-	//what the guests need, next to the streets
+	//what the guests need, next to the streets. The tables stand on a path
+	for (const IntVec& vTable : { IntVec(27,26), IntVec(29,26), IntVec(16,23), IntVec(22,30) }) AddTestRoad(vTable, nGround);
 	{
-		struct SPlace { const char* m_sAsset; IntVec m_vTile; };
+		struct SPlace { const char* m_sAsset; IntVec m_vTile; int m_nSide; }; //the side of the door
 		const SPlace aPlaces[] = {
 			{ "entrance",{ 23,43 } },{ "entrance",{ 3,24 } },
-			{ "changing",{ 19,12 } },{ "changing",{ 20,15 } },{ "changing",{ 25,15 } },{ "changing",{ 25,12 } },{ "changing",{ 32,20 } },
-			{ "toilet",{ 21,12 } },{ "toilet",{ 35,21 } },{ "toilet",{ 15,26 } },{ "toilet",{ 25,29 } },
-			{ "food",{ 28,26 } },{ "food",{ 17,23 } },{ "food",{ 22,31 } },
-			{ "drink",{ 25,20 } },{ "drink",{ 30,26 } },{ "drink",{ 11,20 } },{ "drink",{ 22,18 } },
-			{ "shower",{ 27,14 } },{ "shower",{ 33,18 } }
+			{ "changing",{ 19,12 },2 },{ "changing",{ 20,15 },0 },{ "changing",{ 25,15 },0 },{ "changing",{ 25,12 },2 },{ "changing",{ 32,20 },1 },
+			{ "toilet",{ 21,12 },2 },{ "toilet",{ 35,21 },3 },{ "toilet",{ 15,26 },0 },{ "toilet",{ 25,29 },3 },
+			{ "food",{ 28,26 },0 },{ "food",{ 17,23 },2 },{ "food",{ 22,31 },1 },
+			{ "drink",{ 25,20 },3 },{ "drink",{ 30,26 },0 },{ "drink",{ 11,20 },1 },{ "drink",{ 22,18 },1 },
+			{ "shower",{ 26,15 } },{ "shower",{ 35,19 } },
+			{ "table",{ 27,26 } },{ "table",{ 29,26 } },{ "table",{ 16,23 } },{ "table",{ 22,30 } },
+			{ "bench",{ 19,24 } },{ "bench",{ 24,32 } },{ "bench",{ 26,25 } },
+			{ "trashcan",{ 21,25 } },{ "trashcan",{ 28,24 } }
 		};
 		for (const SPlace& Place : aPlaces)
 		{
-			CreateObject(CDataStore::GetInstance().Get<CAsset>(Place.m_sAsset), Place.m_vTile);
+			CreateObject(CDataStore::GetInstance().Get<CAsset>(Place.m_sAsset), Place.m_vTile, Place.m_nSide);
 		}
 	}
 
@@ -326,4 +323,5 @@ void CTiledMap::InitTestMap()
 
 	m_Renderer.LookAt({ { 25,22 } }, nGround);
 	SetGuestRate(1);
+	m_WalkMap.MarkAllChanged();
 }

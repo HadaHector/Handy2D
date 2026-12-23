@@ -1,6 +1,7 @@
 #include "PoolWindow.h"
 #include "Map/TiledMap.h"
 #include "Assets/Asset.h"
+#include "SplashGame.h"
 #include <cmath>
 
 namespace
@@ -116,6 +117,17 @@ void CPoolWindow::InitOverview(const PGuiElement& pPage)
 		else if (pPool) m_pMap->EditPool(m_nPoolID, EPoolTool::Shallow);
 	});
 	pPage->AddChild(m_pBuildButton);
+
+	PGuiButton pDemolish = PNEW(CGuiButton);
+	pDemolish->SetImage("resources/gui/button.png", 3);
+	pDemolish->SetText("Demolish", g_sFont, g_nFontSize, g_TextColor);
+	pDemolish->SetPosition({ 178,186 });
+	pDemolish->SetSize({ 64,26 });
+	pDemolish->AddClickEventListener([this](SClickEvent& Event) {
+		Event.m_bPropagation = false;
+		CSplashGame::GetInstance()->AskDemolishPool(m_nPoolID);
+	});
+	pPage->AddChild(pDemolish);
 
 	m_pProblem = AddText(pPage, { 10,164 }, { 232,16 }, EHA_Left);
 	m_pProblem->SetColor(g_ProblemColor);

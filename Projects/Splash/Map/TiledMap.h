@@ -87,7 +87,7 @@ enum class EPoolTool
 	Shallow, //adds tiles with this depth, or changes the depth
 	Deep,
 	Remove, //the tiles, the ladders and stairs, and the machines next to the pool
-	Device, //builds a pump, heater or filter next to the pool, or a shower near it
+	Device, //builds a pump, heater or filter next to the pool
 	Ladder, //on an edge of a tile, any time
 	Stairs, //they fill a shallow tile, down from one of its edges
 	FootBath //a foot-washing pool on a tile next to the pool. It is a type of road, the guests walk through it
@@ -109,7 +109,7 @@ struct SPoolStatus
 	int m_nTiles = 0; //new or removed, 0: only the depth changes
 	int m_nMachines = 0; //removed pumps, heaters and filters
 	int m_nLadders = 0, m_nStairs = 0; //removed without their tiles
-	int m_nFootBaths = 0, m_nShowers = 0; //removed
+	int m_nFootBaths = 0; //removed
 	int m_nPrice = 0; //in dollars
 };
 
@@ -220,6 +220,12 @@ public:
 	STerrainHit GetTerrainHit(IntVec vScreenPos, bool bWater = false) const;
 
 	void InitTestMap();
+	void InitNewLevel(IntVec vSize); //flat grass, for the scenario editor
+	void LookAtPark(); //the camera goes to the middle of its land, or of the map if it has none
+
+	//The level this park was started from, saved with it. Empty: the test map
+	const std::string& GetLevelName() const { return m_sLevelName; }
+	void SetLevelName(const std::string& sName) { m_sLevelName = sName; }
 
 	//Saving and loading, in MapSave.cpp. The file is json, the path is UTF-8, its folders are made when needed.
 	//false: it couldn't be done, sError says why. A failed load leaves the map as it was.
@@ -231,6 +237,7 @@ public:
 	//How many new guests come. The level says how many people could come in a second, a part of them does: more to a park with much to offer,
 	//in warm weather, and with a good rating
 	void SetGuestRate(double fPerSecond) { m_fGuestRate = fPerSecond; }
+	double GetGuestRate() const { return m_fGuestRate; }
 	double GetArrivalRate() const; //in a second, now
 	double GetAppeal() const; //what the park offers: its open pools, sunbathing areas and services. More of the same adds less
 	double GetPoolRating(const CPool& Pool) const { return GetPoolSizeRating(Pool) + GetPoolSceneryRating(Pool) + GetPoolPartRating(Pool); } //of the pool alone, without the others
@@ -246,6 +253,7 @@ public:
 	CGuests& GetGuests() { return m_Guests; }
 	const CGuests& GetGuests() const { return m_Guests; }
 	CStaff& GetStaff() { return m_Staff; }
+	const CPark& GetPark() const { return m_Park; }
 	CPark& GetPark() { return m_Park; } //the money and the facilities
 	//A debug view, it changes on every call: off, the regions (the outline of every walkable surface in the color of its region, the portals white),
 	//then the distance field of each destination (white: the destination, yellow to blue: near to far)
@@ -255,12 +263,16 @@ public:
 	//Without it the player can only change the land of the park
 	bool IsEditing() const { return m_bEditing; }
 	void SetEditing(bool bEditing);
+	bool IsLevelEditor() const { return m_bLevelEditor; }
+	void SetLevelEditor(bool bOn); //the editor mode of the scenario editor: the time stands still too
+	void ResetGameSpeed() { m_nGameSpeed = s_nNormalSpeed; }
 
 	//The land of the park. There is a fence around it, open only at the entrances: those stand outside, on the path right before the land
 	void SetLandToPaint(bool bOwned) { m_bOwnedToPaint = bOwned; } //for the land brush: to the park, or away from it
 	void SetOwned(const std::vector<IntVec>& aTiles, bool bOwned);
 	bool IsOwned(IntVec vPos) const; //false outside of the map too
 	bool CanBuildAt(IntVec vPos) const { return m_bEditing || IsOwned(vPos); } //also for changing the land and removing things
+	bool CanPay(int nPrice) const { return m_bEditing || nPrice <= 0 || m_Park.GetMoney() >= nPrice * 100LL; } //in dollars
 	bool IsFenceAt(IntVec vPos, int nEdge) const; //the fence of the park, on either side of the edge
 
 	//for the walk map
@@ -269,6 +281,7 @@ public:
 	const SRoad* FindRoad(IntVec vPos, int nEdge, int nHeight) const; //the road that has this height at that edge, nullptr: none (or not on the map)
 	bool IsRailingAt(IntVec vPos, int nEdge, int nFirst, int nSecond) const; //a railing on this edge, with its ends at these levels
 	const std::vector<SPoolTile>& GetPoolTiles(IntVec vPos) const { return m_aPoolTiles[vPos.y * m_vSize.x + vPos.x]; }
+	bool IsSideTakenAt(IntVec vPos, int nEdge, int nHeight) const; //is there a bench or a trash can?
 	const SPoolTile* FindPoolNextTo(IntVec vPos, const SRoad& Road, int nEdge) const; //over this edge of the road, without a railing between them. nullptr: none
 	const SRoad* FindRoadNextToPool(IntVec vPos, const SPoolTile& Tile, int nEdge) const; //the same from the pool
 	bool IsPoolOpen(const SPoolTile& Tile) const; //can the guests swim there?
@@ -306,6 +319,8 @@ public:
 	//false: there is no place for it
 	bool CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation = 0, int nCorner = 0);
 	void SetObjectToBuild(const CAsset* pAsset);
+	bool CanTurnBuilding() const; //is a building with a door selected to build?
+	void TurnBuilding(); //its door goes to the next side
 
 	//Puts a railing on an edge of the tile, replaces the one that is already there at this height. Surface: what it stands on, the tile itself
 	//or the shape of a road on it (GetRoadShape). false: an end of the edge is under water
@@ -375,7 +390,13 @@ public:
 	bool RemoveAt(const SSpriteHit& Hit);
 	//false: not possible. The pool has to be empty and has to stay in one piece. Without its last tile the pool is gone.
 	bool RemovePoolTile(IntVec vPos, int nHeight);
-	bool RemovePoolTiles(CPool& Pool, const std::vector<IntVec>& aTiles); //all or none of them
+	bool RemovePoolTiles(CPool& Pool, const std::vector<IntVec>& aTiles, bool bWithWater = false); //all or none of them. bWithWater: it doesn't have to be empty
+	//The whole thing at once, the guests in it come out. The prices are in dollars. false: it isn't possible, or there isn't enough money
+	int GetFacilityDemolishPrice(int nFacilityID) const;
+	bool DemolishFacility(int nFacilityID);
+	int GetPoolDemolishPrice(int nPoolID) const;
+	bool HasPoolThings(int nPoolID) const; //is there anything that is demolished with it?
+	bool DemolishPool(int nPoolID); //with the machines and foot-washing pools that no other pool uses
 
 	void SetInteractionMode(EInteractionMode eMode);
 	EInteractionMode GetInteractionMode() const { return m_eMode; }
@@ -434,7 +455,6 @@ private:
 	SSpriteData GetObjectSprite(const SPlacedObject& Object) const;
 	STileSpriteData::ETileSpriteSlot GetObjectSlot(const SPlacedObject& Object) const;
 	//Building and removing cost money, except while editing. The prices of the assets are in dollars
-	bool CanPay(int nPrice) const { return m_bEditing || nPrice <= 0 || m_Park.GetMoney() >= nPrice * 100LL; }
 	void PayForBuilding(int nPrice) { if (!m_bEditing) m_Park.Spend(Ledger_Building, nPrice * 100LL); }
 	int GetRoadPrice(const SRoad& Road, IntVec vPos) const; //0: the same road is already there
 	int GetEdgePrice(const CEdgeAsset& Asset, IntVec vPos, int nEdge, const STileData& Surface) const; //the same for a railing
@@ -475,22 +495,30 @@ private:
 		SPoolStatus m_Status;
 	};
 	bool CanPlacePoolPart(IntVec vPos, const SPoolTile& Tile, EPoolTool ePart, int nEdge) const; //only the place, without the price
-	const SPlacedObject* FindPoolMachine(const CPool& Pool, IntVec vPos) const; //the pump, heater, filter or shower on this tile, if it is in reach of the pool
+	const SPlacedObject* FindPoolMachine(const CPool& Pool, IntVec vPos) const; //the pump, heater or filter on this tile, if it is next to the pool
 	SPoolPlan MakePoolPlan(IntVec vFrom, IntVec vTo) const;
 	void BuildPoolPlan(const SPoolPlan& Plan);
 	void UpdatePoolTool(STerrainHit Hit);
 	void UpdatePoolDeviceTool(const CPool& Pool, const STerrainHit& Hit);
 	void UpdateFootBathTool(const CPool& Pool, const STerrainHit& Hit);
 	bool IsNextToPool(const CPool& Pool, IntVec vPos) const;
-	bool IsInReach(const CPool& Pool, IntVec vPos, const CAsset& Device) const; //can it belong to the pool there? The machines have to be next to it, a shower can be a bit farther
 	const SRoad* FindFootBath(const CPool& Pool, IntVec vPos) const; //on this tile, if the pool is next to it. nullptr: none
 	int GetPoolPartsPrice(const CPool& Pool, const SPoolTile& Tile) const; //of removing the ladders and stairs of the tile
 	void UpdatePoolPartTool(const CPool& Pool, const STerrainHit& Hit);
+	bool AskToRemove(const SSpriteHit& Hit); //a pool or a thing that belongs to it starts the building mode, a facility with a window asks first. false: the rest, these are removed at once
+	//Starts the building mode of the pool that the pump, heater or filter on this tile belongs to, or the foot-washing pool.
+	//false: it is on already, or there is no such thing or pool
+	bool EditPoolOf(IntVec vTile, bool bFootBath);
+	const SPoolTile* FindPoolTileAt(const SSpriteHit& Hit) const; //the one this sprite belongs to, nullptr: none
+	std::vector<IntVec> GetPoolThings(const CPool& Pool) const; //the tiles with the machines and foot-washing pools that only this pool uses
+	void RemovePoolThing(const CPool& Pool, IntVec vTile);
 	void RemoveUnderCursor(); //what the right click does: the thing there, or the pipe in the underground view
 	void UpdateGhost(const STerrainHit& Hit); //only where the thing can be placed
 
 	void AddRoad(const SRoad& Road, IntVec vPos); //at any height, without checking the place. Replaces the road of the tile at the same height
 	bool HasFlatRoad(IntVec vPos, int nHeight) const;
+	bool OpensTo(IntVec vPos, int nEdge, int nHeight) const; //is there a shower or the door of a building over this edge of a path?
+	bool IsPathSide(IntVec vPos, int nEdge, int nHeight) const; //can a bench or trash can stand at this side of the path? Not where the guests go over it
 	void UpdateRoadsAround(IntVec vPos); //the tile and all the eight around it
 	void UpdateRoads(IntVec vPos); //the connections and sprites of the roads on one tile
 	void UpdateRoadSprites(IntVec vPos);
@@ -526,6 +554,7 @@ private:
 	std::vector<const SPipe*> GetPoolPumps(const CPool& Pool, bool bWorking) const; //the ones next to it, each of them once. bWorking: without the broken ones
 	void UpdateMachines(); //the signs over the broken ones
 	void UpdateShowers(); //the water in the ones that are used
+	void UpdateTrashCans(); //the trash on the full ones
 	void UpdatePoolWater(); //filling and draining, and shows the changes on the tiles
 	void MarkWalkChanged(IntVec vPos) { m_WalkMap.MarkChanged(vPos); } //the roads or railings of this tile changed
 	void UpdateWalkMap(); //if something changed: the walk map, the guests on it and the debug view
@@ -534,7 +563,12 @@ private:
 	void UpdateRegionView(); //the debug view
 
 	IntVec m_vSize;
+	void ClearMap(IntVec vSize); //everything is gone from it, with the park, the guests and the staff
+	void AddMissingTypes(); //the types that aren't in the lists of this map yet, an older level doesn't know the new ones
+
 	bool m_bEditing = false;
+	bool m_bLevelEditor = false;
+	std::string m_sLevelName;
 	TDataLink<CEdgeAsset> m_ParkFence;
 	std::vector<STileData> m_aTiles;
 	std::vector<std::vector<SPlacedObject>> m_aObjects; //the objects of each tile
@@ -589,6 +623,8 @@ private:
 	TDataLink<CCliffAsset> m_CliffType;
 	TDataLink<CTileAsset> m_SelectorType;
 	const CAsset* m_pAssetToBuild = nullptr;
+	int m_nBuildingSide = 2; //where the door of the next building will be
+	int GetRotationToBuild(const STerrainHit& Hit) const; //of m_pAssetToBuild
 	const CEdgeAsset* m_pEdgeToBuild = nullptr;
 	STileData m_EdgeSurface; //what is under the mouse while railings are built
 	EInteractionMode m_eMode = EInteraction_Select;
@@ -600,6 +636,7 @@ private:
 	double CountPoolScenery(const CPool& Pool) const;
 	double m_fSunAppeal = 0; //the sum of the sunbathing tiles, counted in UpdateDestinations
 	int m_nSunDestination = -1; //in the walk map
-	int m_nGameSpeed = 3; //an index into the speeds, 0 is paused
+	static const int s_nNormalSpeed = 3;
+	int m_nGameSpeed = s_nNormalSpeed; //an index into the speeds, 0 is paused
 	int m_nWalkView = 0; //0: off, 1: regions, 2+: the field of a destination
 };

@@ -5,6 +5,7 @@
 #define NOMINMAX
 #include <Windows.h>
 #include "IO/IOKinds.h"
+#include "IO/GameFiles.h"
 #include "Assets/Asset.h"
 #include "Assets/EdgeAsset.h"
 #include "Assets/PoolAsset.h"
@@ -66,6 +67,7 @@ namespace
 	{
 		int m_nID = 0;
 		std::string m_sName;
+		EStaffJob m_eJob = EStaffJob::Mechanic;
 		double m_fX = 0, m_fY = 0;
 		int m_nLevel = 0;
 
@@ -73,6 +75,7 @@ namespace
 		{
 			IO_MEMBER(m_nID, "id");
 			IO_MEMBER(m_sName, "name");
+			IO_MEMBER(m_eJob, "job");
 			IO_MEMBER(m_fX, "x");
 			IO_MEMBER(m_fY, "y");
 			IO_MEMBER(m_nLevel, "level");
@@ -125,15 +128,32 @@ namespace
 		int m_nPrice = 0; //in cents
 		int m_nVisitors = 0;
 		std::string m_sIncome; //in cents. The numbers of the format are only 32 bit integers
+		int m_nTrash = 0; //in a trash can
 
 		void DefineSchema(CIOSchema& Schema)
 		{
+			IO_MEMBER(m_nTrash, "trash");
 			IO_MEMBER(m_nX, "x");
 			IO_MEMBER(m_nY, "y");
 			IO_MEMBER(m_sName, "name");
 			IO_MEMBER(m_nPrice, "price");
 			IO_MEMBER(m_nVisitors, "visitors");
 			IO_MEMBER(m_sIncome, "income");
+		}
+	};
+
+	struct SSavedLitter
+	{
+		double m_fX = 0, m_fY = 0;
+		int m_nLevel = 0;
+		int m_nLook = 0;
+
+		void DefineSchema(CIOSchema& Schema)
+		{
+			IO_MEMBER(m_fX, "x");
+			IO_MEMBER(m_fY, "y");
+			IO_MEMBER(m_nLevel, "level");
+			IO_MEMBER(m_nLook, "look");
 		}
 	};
 
@@ -223,6 +243,8 @@ namespace
 	struct SMapSave
 	{
 		int m_nVersion = 0;
+		std::string m_sLevel; //the park was started from this level, empty: the test map, or it is a level itself
+		int m_nGuests = 0; //how many there are
 		int m_nWidth = 0, m_nHeight = 0;
 
 		//the types used on the map, by name
@@ -245,6 +267,7 @@ namespace
 		std::vector<SSavedPool> m_aPools;
 		std::vector<SSavedPipe> m_aPipes;
 		std::vector<SSavedFacility> m_aFacilities;
+		std::vector<SSavedLitter> m_aLitter;
 		std::vector<SSavedMachine> m_aMachines;
 		std::vector<SSavedWorker> m_aStaff;
 		std::string m_sMoney; //in cents
@@ -261,6 +284,8 @@ namespace
 		void DefineSchema(CIOSchema& Schema)
 		{
 			IO_MEMBER(m_nVersion, "version");
+			IO_MEMBER(m_sLevel, "level");
+			IO_MEMBER(m_nGuests, "guests");
 			IO_MEMBER(m_nWidth, "width");
 			IO_MEMBER(m_nHeight, "height");
 			IO_MEMBER(m_aTileTypes, "groundtypes");
@@ -279,6 +304,7 @@ namespace
 			IO_MEMBER(m_aPools, "pools");
 			IO_MEMBER(m_aPipes, "pipes");
 			IO_MEMBER(m_aFacilities, "facilities");
+			IO_MEMBER(m_aLitter, "litter");
 			IO_MEMBER(m_aMachines, "machines");
 			IO_MEMBER(m_aStaff, "staff");
 			IO_MEMBER(m_sMoney, "money");
@@ -332,17 +358,6 @@ namespace
 		return aLinks;
 	}
 
-	//The paths are UTF-8, Windows needs them as UTF-16 to find folders with any name
-	std::wstring ToWide(const std::string& sText)
-	{
-		const int nLength = MultiByteToWideChar(CP_UTF8, 0, sText.c_str(), -1, nullptr, 0);
-		if (nLength <= 0) return std::wstring();
-		std::wstring sResult(nLength, L'\0');
-		MultiByteToWideChar(CP_UTF8, 0, sText.c_str(), -1, &sResult[0], nLength);
-		sResult.resize(nLength - 1);
-		return sResult;
-	}
-
 	//all the folders of the path, the ones that are there already are left as they are
 	void MakeFolders(const std::wstring& sPath)
 	{
@@ -385,6 +400,8 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 {
 	SMapSave Save;
 	Save.m_nVersion = g_nSaveVersion;
+	Save.m_sLevel = m_sLevelName;
+	Save.m_nGuests = (int)m_Guests.GetCount();
 	Save.m_nWidth = m_vSize.x;
 	Save.m_nHeight = m_vSize.y;
 	Save.m_aTileTypes = GetNames(m_aTileTypes);
@@ -496,7 +513,17 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 		Saved.m_nPrice = Item.second.m_nPrice;
 		Saved.m_nVisitors = Item.second.m_nVisitors;
 		Saved.m_sIncome = std::to_string(Item.second.m_nIncome);
+		Saved.m_nTrash = Item.second.m_nTrash;
 		Save.m_aFacilities.push_back(Saved);
+	}
+	for (const SLitter& Litter : m_Park.GetLitter())
+	{
+		SSavedLitter Saved;
+		Saved.m_fX = Litter.m_vPos.x;
+		Saved.m_fY = Litter.m_vPos.y;
+		Saved.m_nLevel = Litter.m_nLevel;
+		Saved.m_nLook = Litter.m_nLook;
+		Save.m_aLitter.push_back(Saved);
 	}
 	for (const auto& Item : m_Park.GetMachines())
 	{
@@ -514,6 +541,7 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 		SSavedWorker Saved;
 		Saved.m_nID = Worker.m_nID;
 		Saved.m_sName = Worker.m_sName;
+		Saved.m_eJob = Worker.m_eJob;
 		Saved.m_fX = Worker.m_vPos.x;
 		Saved.m_fY = Worker.m_vPos.y;
 		Saved.m_nLevel = Worker.m_nLevel;
@@ -558,7 +586,7 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 	GetSaveSchema().Write(&Save, jSave, false);
 
 	//into a new file first, so a failed write doesn't destroy the old save
-	const std::wstring sWidePath = ToWide(sPath);
+	const std::wstring sWidePath = GameFiles::ToWide(sPath);
 	const std::wstring sTempPath = sWidePath + L".tmp";
 	MakeFolders(sWidePath);
 	{
@@ -581,7 +609,7 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 {
 	//everything is checked before the map is changed
-	std::ifstream File(ToWide(sPath).c_str(), std::ios::binary);
+	std::ifstream File(GameFiles::ToWide(sPath).c_str(), std::ios::binary);
 	if (!File)
 	{
 		sError = "Can't open " + sPath;
@@ -624,39 +652,16 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 	}
 
 	//the old map is gone from here. The guests aren't saved yet, the same number of new ones come
-	const int nGuests = (int)m_Guests.GetCount();
-	m_Guests.Clear();
-	m_Staff.Clear();
-	m_Park.Clear();
-	m_WalkMap.ClearDestinations();
-	m_nSunDestination = -1;
-	m_Renderer.ClearSelector();
-	m_Renderer.ClearGhost();
-	m_aTiles.clear();
-	m_aObjects.clear();
-	m_aEdges.clear();
-	m_aRoads.clear();
-	m_aPoolTiles.clear();
-	m_aPipes.clear();
-	m_aPools.clear();
-	m_Renderer.m_aTiles.clear();
-	SetSize({ nWidth, nHeight });
+	ClearMap({ nWidth, nHeight });
+	m_sLevelName = Save.m_sLevel;
 
 	m_aTileTypes = MakeLinks<CTileAsset>(Save.m_aTileTypes);
 	m_aRoadTypes = MakeLinks<CRoadAsset>(Save.m_aRoadTypes);
 	m_aSupportTypes = MakeLinks<CSupportAsset>(Save.m_aSupportTypes);
 	m_aPoolTypes = MakeLinks<CPoolAsset>(Save.m_aPoolTypes);
 	m_CliffType.SetName(Save.m_sCliffType);
+	AddMissingTypes();
 
-	//the tools start again
-	m_bDrawing = false;
-	m_bLandDragged = false;
-	m_nEditedPool = 0;
-	m_vPoolFrom = { -1,-1 };
-	m_bPipeDragged = false;
-	m_bPipeRouteChanged = true;
-	m_PipeTarget = SPipeCell();
-	m_aPipeRoute.clear();
 	if (m_nRoadToBuild >= m_aRoadTypes.size()) m_nRoadToBuild = 0;
 	if (m_nSupportToBuild >= m_aSupportTypes.size()) m_nSupportToBuild = 0;
 	if (m_nPoolToBuild >= m_aPoolTypes.size()) m_nPoolToBuild = 0;
@@ -695,7 +700,7 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		Object.m_nCorner = (uint8_t)(Saved.m_nCorner & 3);
 		Object.m_nRotation = (uint8_t)(Saved.m_nRotation & 3);
 		m_aObjects[Saved.m_nY * nWidth + Saved.m_nX].push_back(Object);
-		if (pAsset->IsFacility()) m_Park.AddFacility(pAsset, { Saved.m_nX, Saved.m_nY }, Saved.m_nHeight / 16);
+		if (pAsset->IsFacility()) m_Park.AddFacility(pAsset, { Saved.m_nX, Saved.m_nY }, Saved.m_nHeight / 16, Saved.m_nRotation);
 		if (pAsset->IsMachine()) m_Park.AddMachine(pAsset, { Saved.m_nX, Saved.m_nY }, Saved.m_nHeight / 16);
 	}
 
@@ -710,7 +715,21 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		pFacility->m_sName = Saved.m_sName;
 		pFacility->m_nPrice = (std::min)((std::max)(Saved.m_nPrice, 0), (int)CPark::s_nMaxPrice);
 		pFacility->m_nVisitors = Saved.m_nVisitors;
+		pFacility->m_nTrash = Saved.m_nTrash;
 		pFacility->m_nIncome = std::strtoll(Saved.m_sIncome.c_str(), nullptr, 10);
+	}
+	for (const SSavedLitter& Saved : Save.m_aLitter)
+	{
+		if (!IsOnMap((int)std::floor(Saved.m_fX), (int)std::floor(Saved.m_fY)))
+		{
+			++nSkipped;
+			continue;
+		}
+		SLitter Litter;
+		Litter.m_vPos = Vec((float)Saved.m_fX, (float)Saved.m_fY);
+		Litter.m_nLevel = Saved.m_nLevel;
+		Litter.m_nLook = Saved.m_nLook;
+		m_Park.AddLitter(Litter);
 	}
 	for (const SSavedMachine& Saved : Save.m_aMachines)
 	{
@@ -730,6 +749,7 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		SWorker Worker;
 		Worker.m_nID = Saved.m_nID;
 		Worker.m_sName = Saved.m_sName;
+		Worker.m_eJob = Saved.m_eJob;
 		Worker.m_vPos = Vec((float)Saved.m_fX, (float)Saved.m_fY);
 		Worker.m_nLevel = Saved.m_nLevel;
 		m_Staff.Restore(Worker);
@@ -802,7 +822,6 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		m_aRoads[Saved.m_nY * nWidth + Saved.m_nX].push_back(Road);
 	}
 
-	m_nLastPoolID = 0;
 	for (const SSavedPool& Saved : Save.m_aPools)
 	{
 		if (Saved.m_nID <= 0 || GetPool(Saved.m_nID) || Saved.m_nPoolType < 0 || Saved.m_nPoolType >= (int)m_aPoolTypes.size())
@@ -896,7 +915,7 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 	}
 
 	m_WalkMap.MarkAllChanged();
-	AddGuests(nGuests);
+	AddGuests((std::max)(0, Save.m_nGuests));
 
 	if (nSkipped > 0)
 	{

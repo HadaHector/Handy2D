@@ -104,6 +104,14 @@ SPlacedObject CTiledMap::MakeObject(const CAsset* pAsset, IntVec vPos, int nRota
 		const SRoad* pRoad = FindRoad(vPos, 0, Object.m_nHeight / 16);
 		Object.m_nRotation = pRoad && (pRoad->IsConnected(0) || pRoad->IsConnected(2)) && !(pRoad->IsConnected(1) && pRoad->IsConnected(3)) ? 1 : 0;
 	}
+	if (pAsset->GetFacility().IsAtSide())
+	{
+		//its rotation is the side of the path: the wanted one, or an other one that is free
+		for (int i = 3; i >= 0; --i)
+		{
+			if (IsPathSide(vPos, (nRotation + i) % 4, Object.m_nHeight / 16)) Object.m_nRotation = (uint8_t)((nRotation + i) % 4);
+		}
+	}
 	return Object;
 }
 
@@ -117,11 +125,14 @@ bool CTiledMap::CanPlaceObject(const SPlacedObject& Object, IntVec vPos) const
 
 	if (Object.m_pAsset->IsFacility())
 	{
-		//buildings need flat ground, and an entrance or a shower needs a path on it
+		//buildings need flat ground, and some of them a path on it
 		const int* aHeights = m_aTiles[vPos.y * m_vSize.x + vPos.x].m_aHeights;
 		if (std::count(aHeights, aHeights + 4, aHeights[0]) != 4) return false;
-		if (Object.m_pAsset->GetFacility().IsOnPath() && !HasFlatRoad(vPos, aHeights[0])) return false;
-		if (Object.m_pAsset->GetFacility().m_eType == EFacilityType::Shower && GetRoadWashing(*FindRoad(vPos, 0, aHeights[0])) > 0) return false; //not in a foot-washing pool
+		const SFacilityInfo& Info = Object.m_pAsset->GetFacility();
+		if (m_Park.FindFacilityAt(vPos)) return false;
+		if (Info.NeedsPath() && !HasFlatRoad(vPos, aHeights[0])) return false;
+		if (Info.IsAtSide() && !IsPathSide(vPos, Object.m_nRotation, aHeights[0])) return false;
+		if ((Info.IsSeat() || Info.IsAtSide()) && GetRoadWashing(*FindRoad(vPos, 0, aHeights[0])) > 0) return false; //not in a foot-washing pool
 	}
 
 	const EWaterPart eWaterPart = Object.m_pAsset->GetWaterPart();
@@ -156,6 +167,7 @@ SSpriteData CTiledMap::GetObjectSprite(const SPlacedObject& Object) const
 	Data.m_nHeight += Object.m_nHeight;
 	Data.m_nSortHeight = Object.m_nHeight;
 	Data.m_nRotation = Object.m_nRotation;
+	if (Object.m_pAsset->GetFacility().m_eType == EFacilityType::TrashCan) Data.m_nSide = (int8_t)Object.m_nRotation;
 	return Data;
 }
 
@@ -175,8 +187,9 @@ bool CTiledMap::CreateObject(const CAsset* pAsset, IntVec vPos, int nRotation, i
 
 	if (pAsset->IsFacility())
 	{
-		m_Park.AddFacility(pAsset, vPos, Object.m_nHeight / 16);
+		m_Park.AddFacility(pAsset, vPos, Object.m_nHeight / 16, Object.m_nRotation);
 		MarkWalkChanged(vPos); //the way to it is made with the walk map
+		if (pAsset->GetFacility().m_eType == EFacilityType::Shower || pAsset->GetFacility().m_bDoor) UpdateRoadsAround(vPos); //without a border next to it
 	}
 	if (pAsset->IsMachine())
 	{
@@ -420,8 +433,30 @@ bool CTiledMap::IsFenceAt(IntVec vPos, int nEdge) const
 	return true;
 }
 
+bool CTiledMap::OpensTo(IntVec vPos, int nEdge, int nHeight) const
+{
+	const SFacility* pFacility = m_Park.FindFacilityAt(vPos + g_aWalkDirections[nEdge]);
+	if (!pFacility || pFacility->m_nLevel != nHeight) return false;
+	return pFacility->GetInfo().m_eType == EFacilityType::Shower || (pFacility->GetInfo().m_bDoor && pFacility->m_nRotation == (nEdge + 2) % 4);
+}
+
+bool CTiledMap::IsPathSide(IntVec vPos, int nEdge, int nHeight) const
+{
+	if (!HasFlatRoad(vPos, nHeight)) return false;
+	const IntVec vNext = vPos + g_aWalkDirections[nEdge];
+	return !FindRoad(vNext, (nEdge + 2) % 4, nHeight) && !FindPoolTile(vNext, nHeight) && !OpensTo(vPos, nEdge, nHeight);
+}
+
+bool CTiledMap::IsSideTakenAt(IntVec vPos, int nEdge, int nHeight) const
+{
+	const SFacility* pFacility = m_Park.FindFacilityAt(vPos);
+	return pFacility && pFacility->GetInfo().IsAtSide() && pFacility->m_nRotation == nEdge && pFacility->m_nLevel == nHeight;
+}
+
 bool CTiledMap::IsWayClosed(IntVec vPos, int nEdge, int nFirst, int nSecond) const
 {
+	//a path that was built behind a bench or trash can later
+	if (nFirst == nSecond && (IsSideTakenAt(vPos, nEdge, nFirst) || IsSideTakenAt(vPos + g_aWalkDirections[nEdge], (nEdge + 2) % 4, nFirst))) return true;
 	return IsFenceAt(vPos, nEdge) || IsRailingAt(vPos, nEdge, nFirst, nSecond)
 		|| IsRailingAt(vPos + g_aWalkDirections[nEdge], (nEdge + 2) % 4, nSecond, nFirst);
 }

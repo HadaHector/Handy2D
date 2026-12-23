@@ -12,6 +12,9 @@
 
 namespace
 {
+	const int g_nEdge = 10; //pixels, the mouse moves the map there
+	const float g_fEdgeDelay = 0.3f; //seconds, it has to stay there this long
+	const int g_nMinDrag = 5; //pixels, a smaller move is still a click
 	const int g_nMinZoom = -2;
 	const int g_nMaxZoom = 1;
 
@@ -112,16 +115,40 @@ IntRect CTiledMapRenderer::GetTileBounds(const std::vector<IntVec>& aTiles, int 
 	return IntRect(vMin.x, vMin.y, vMax.x - vMin.x, vMax.y - vMin.y);
 }
 
+Vec CTiledMapRenderer::GetPlaceOnTile(float fX, float fY, int nRotation)
+{
+	//a and b are the tile coordinates as seen in the view, from the middle of the tile
+	const float cx = fX - 0.5f, cy = fY - 0.5f;
+	float a = cx, b = cy;
+	switch (nRotation)
+	{
+	case 1: a = -cy; b = cx; break;
+	case 2: a = -cx; b = -cy; break;
+	case 3: a = cy; b = -cx; break;
+	}
+	return Vec(32 + (a - b) * 32, 16 + (a + b) * 16);
+}
+
+IntRect CTiledMapRenderer::GetGuestBounds(Vec vPos, int nHeight) const
+{
+	const IntVec vTile = { (int)std::floor(vPos.x), (int)std::floor(vPos.y) };
+	const Vec vPlace = GetPlaceOnTile(vPos.x - vTile.x, vPos.y - vTile.y, m_nRotation);
+	const IntVec vFeet = GetTileScreenCoordPixel(vTile * nTilePixels, m_nRotation) + IntVec((int)std::round(vPlace.x), (int)std::round(vPlace.y - nHeight));
+	return IntRect(vFeet.x - 5, vFeet.y - 24, 10, 24);
+}
+
 void CTiledMapRenderer::LookAt(const std::vector<IntVec>& aTiles, int nLevel)
 {
-	if (aTiles.empty()) return;
-	const IntRect Bounds = GetTileBounds(aTiles, nLevel);
+	if (!aTiles.empty()) LookAt(GetTileBounds(aTiles, nLevel));
+}
+
+void CTiledMapRenderer::LookAt(const IntRect& Bounds)
+{
 	m_vCameraPos = ViewToCamera(Bounds.GetUpperLeft() + Bounds.GetSize() / 2);
 }
 
-void CTiledMapRenderer::RenderPreview(CRenderTarget& Target, IntVec vSize, const std::vector<IntVec>& aTiles, int nLevel)
+void CTiledMapRenderer::RenderPreview(CRenderTarget& Target, IntVec vSize, const IntRect& Bounds)
 {
-	const IntRect Bounds = GetTileBounds(aTiles, nLevel);
 	const int nMargin = 8; //around the tiles, on every side
 
 	//the same steps as the zoom of the main view. If they don't fit even in the last one, the middle is visible
@@ -241,18 +268,22 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 
 				for (unsigned int slot = 0; slot < g_aSlotRenderOrder[nRotation].size(); ++slot)
 				{
-					if (g_aSlotRenderOrder[nRotation][slot] == STileSpriteData::Guest)
-					{
-						if (!bUnderground) RenderGuests(Layer, y * m_vSize.x + x, vTilePos, nRotation, nFrom, nTo, bPreview);
-						continue;
-					}
+					//after the guests come the objects that stand at a front edge
+					const bool bFrontObjects = g_aSlotRenderOrder[nRotation][slot] == STileSpriteData::Guest;
+					if (bFrontObjects && !bUnderground) RenderGuests(Layer, y * m_vSize.x + x, vTilePos, nRotation, nFrom, nTo, bPreview);
+					const STileSpriteData::ETileSpriteSlot eDrawnSlot = bFrontObjects ? STileSpriteData::Object : g_aSlotRenderOrder[nRotation][slot];
 					if (g_aSlotRenderOrder[nRotation][slot] == STileSpriteData::Grid && !bUnderground) continue;
 					if (g_aSlotRenderOrder[nRotation][slot] == STileSpriteData::Pipe && bUnderground) continue; //they are drawn at the end
-					std::vector<SSpriteData>& aTiles = Tile.m_aSprites[g_aSlotRenderOrder[nRotation][slot]];
+					std::vector<SSpriteData>& aTiles = Tile.m_aSprites[eDrawnSlot];
 					for (unsigned int i = 0; i < aTiles.size(); ++i)
 					{
 						if (aTiles[i].m_nSortHeight < nFrom || aTiles[i].m_nSortHeight >= nTo) continue;
 
+						if (eDrawnSlot == STileSpriteData::Object)
+						{
+							const int nSide = aTiles[i].m_nSide < 0 ? -1 : (aTiles[i].m_nSide + nRotation) % 4;
+							if ((nSide == 1 || nSide == 2) != bFrontObjects) continue;
+						}
 						if (aTiles[i].m_sData == "pipeunder") continue;
 						const bool bGhost = aTiles[i].m_sData == "ghost";
 						if (bPreview && (bGhost || aTiles[i].m_sData == "selector")) continue;
@@ -262,7 +293,7 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 						std::shared_ptr<CImageSprite> pSprite = aTiles[i].m_aSprites[(nRotation + aTiles[i].m_nRotation) % (aTiles[i].m_aSprites.size())];
 
 						//small objects stand in the middle of their quarter: the sprite is centered there, its height is measured from there
-						const int nSlot = g_aSlotRenderOrder[nRotation][slot];
+						const int nSlot = eDrawnSlot;
 						if (nSlot >= STileSpriteData::SmallObject0 && nSlot <= STileSpriteData::SmallObject3)
 						{
 							static const IntVec s_aQuarters[4] = { { 32,8 },{ 48,16 },{ 32,24 },{ 16,16 } }; //back, right, front, left on the screen
@@ -292,7 +323,7 @@ void CTiledMapRenderer::RenderTiles(const CRenderLayer& Layer, const SMapView& V
 						{
 							SSpriteBinding Binding;
 							Binding.m_Hit.m_vTile = { x,y };
-							Binding.m_Hit.m_eSlot = g_aSlotRenderOrder[nRotation][slot];
+							Binding.m_Hit.m_eSlot = eDrawnSlot;
 							Binding.m_Hit.m_nSortHeight = aTiles[i].m_nSortHeight;
 							Binding.m_Hit.m_sData = aTiles[i].m_sData;
 							Binding.m_pSprite = pSprite;
@@ -340,35 +371,37 @@ void CTiledMapRenderer::RenderGuests(const CRenderLayer& Layer, int nTile, IntVe
 	//their place on the screen, the farther ones are drawn first
 	struct SPlace { float m_fX, m_fY; const SGuestSprite* m_pSprite; };
 	SPlace aPlaces[64];
+	auto GetLooks = [this](const SGuestSprite& Sprite) -> const std::vector<std::shared_ptr<CImageSprite>>&
+	{
+		return Sprite.m_bLitter ? m_aLitterLooks : Sprite.m_bStaff ? m_aStaffLooks : m_aGuestLooks;
+	};
 	int nCount = 0;
 	for (int i = nFirst; i < nLast && nCount < 64; ++i)
 	{
 		const SGuestSprite& Sprite = m_aGuestSprites[i];
-		if (Sprite.m_nHeight < nFrom || Sprite.m_nHeight >= nTo || Sprite.m_nLook >= (Sprite.m_bStaff ? m_aStaffLooks : m_aGuestLooks).size()) continue;
+		if (Sprite.m_nHeight < nFrom || Sprite.m_nHeight >= nTo || Sprite.m_nLook >= GetLooks(Sprite).size()) continue;
 
-		//a and b are the tile coordinates as seen in the view, from the middle of the tile
-		const float cx = Sprite.m_fX - 0.5f, cy = Sprite.m_fY - 0.5f;
-		float a = cx, b = cy;
-		switch (nRotation)
-		{
-		case 1: a = -cy; b = cx; break;
-		case 2: a = -cx; b = -cy; break;
-		case 3: a = cy; b = -cx; break;
-		}
-		aPlaces[nCount++] = { 32 + (a - b) * 32, 16 + (a + b) * 16 - Sprite.m_nHeight, &Sprite };
+		const Vec vPlace = GetPlaceOnTile(Sprite.m_fX, Sprite.m_fY, nRotation);
+		aPlaces[nCount++] = { vPlace.x, vPlace.y - Sprite.m_nHeight, &Sprite };
 	}
 	std::sort(aPlaces, aPlaces + nCount, [](const SPlace& A, const SPlace& B) { return A.m_fY + A.m_pSprite->m_nHeight < B.m_fY + B.m_pSprite->m_nHeight; });
 
 	for (int i = 0; i < nCount; ++i)
 	{
 		const SGuestSprite& Sprite = *aPlaces[i].m_pSprite;
-		const std::shared_ptr<CImageSprite>& pLook = (Sprite.m_bStaff ? m_aStaffLooks : m_aGuestLooks)[Sprite.m_nLook];
+		const std::shared_ptr<CImageSprite>& pLook = GetLooks(Sprite)[Sprite.m_nLook];
 		const Vec vSize = pLook->GetSize();
 		pLook->SetPos(Vec(std::round(aPlaces[i].m_fX) - std::floor(vSize.x / 2), std::round(aPlaces[i].m_fY) - vSize.y + 1));
 		pLook->Render(Layer, Vec((float)vTilePos.x, (float)vTilePos.y));
+		if (Sprite.m_nItem > 0 && Sprite.m_nItem <= m_aItemLooks.size())
+		{
+			const std::shared_ptr<CImageSprite>& pItem = m_aItemLooks[Sprite.m_nItem - 1];
+			pItem->SetPos(pLook->GetPos() + Vec(4, 9)); //at the right hand, sitting and standing
+			pItem->Render(Layer, Vec((float)vTilePos.x, (float)vTilePos.y));
+		}
 
 		//the one drawn last is in front
-		if (bPreview) continue;
+		if (bPreview || Sprite.m_bLitter) continue;
 		const IntRect Rect((int)(vTilePos.x + pLook->GetPos().x), (int)(vTilePos.y + pLook->GetPos().y), (int)vSize.x, (int)vSize.y);
 		if (Rect.IsInside(ScreenToView(Input::GetMousePos()))) 
 		{
@@ -400,6 +433,53 @@ void CTiledMapRenderer::RemoveSprites(IntVec vTile, STileSpriteData::ETileSprite
 STileSpriteData& CTiledMapRenderer::GetTileData(IntVec vPos)
 {
 	return m_aTiles[vPos.y * m_vSize.x + vPos.x];
+}
+
+void CTiledMapRenderer::LimitCamera()
+{
+	//from the camera to the place in the middle of the view: the middle of a tile is at (32,16) in its image
+	const IntVec vOffset = ViewToCamera({ -32,-16 }) + IntVec(nTilePixels / 2, nTilePixels / 2);
+	const IntVec vMiddle = m_vCameraPos + vOffset;
+	m_vCameraPos.x = (std::max)(0, (std::min)(vMiddle.x, m_vSize.x * nTilePixels)) - vOffset.x;
+	m_vCameraPos.y = (std::max)(0, (std::min)(vMiddle.y, m_vSize.y * nTilePixels)) - vOffset.y;
+}
+
+void CTiledMapRenderer::StartDrag()
+{
+	m_vDragMouse = Input::GetMousePos();
+	m_vDragCamera = m_vCameraPos;
+	m_nDragRotation = m_nRotation;
+}
+
+void CTiledMapRenderer::UpdateDrag()
+{
+	const SToggleState& Button = Input::GetKey(MOUSE_RIGHT);
+	m_bRightClicked = false;
+	if (Button.pressed)
+	{
+		m_bRightHeld = !CSplashGame::GetInstance()->IsCursorAboveGui();
+		m_bDragged = false;
+		StartDrag();
+	}
+	if (!m_bRightHeld) return;
+
+	const IntVec vMoved = Input::GetMousePos() - m_vDragMouse;
+	if (!m_bDragged && (std::max)(std::abs(vMoved.x), std::abs(vMoved.y)) >= g_nMinDrag)
+	{
+		m_bDragged = true;
+		if (Button.active) Input::CaptureMouse();
+	}
+	if (m_bDragged)
+	{
+		//always from the start, so the rounding doesn't add up
+		if (m_nRotation != m_nDragRotation) StartDrag();
+		m_vCameraPos = m_vDragCamera + ViewToCamera(ScreenToView(m_vDragMouse) - ScreenToView(Input::GetMousePos()));
+	}
+	if (!Button.active)
+	{
+		m_bRightClicked = Button.released && !m_bDragged;
+		m_bRightHeld = m_bDragged = false;
+	}
 }
 
 void CTiledMapRenderer::Update()
@@ -451,25 +531,34 @@ void CTiledMapRenderer::Update()
 		}
 	}
 
+	UpdateDrag();
+
+	//the edges of the window move the map too, but not when the mouse only goes over them to somewhere else
+	const IntVec vMouse = Input::GetMousePos();
+	const IntVec vWindow = GetRect().GetSize();
+	const bool bAtEdge = !m_bDragged && Input::IsMouseInWindow() && (vMouse.x < g_nEdge || vMouse.y < g_nEdge || vMouse.x > vWindow.x - g_nEdge || vMouse.y > vWindow.y - g_nEdge);
+	m_fEdgeTime = bAtEdge ? m_fEdgeTime + (float)Time::frame : 0;
+	const bool bEdge = m_fEdgeTime > g_fEdgeDelay;
+
 	int nDir = -1;
-	if (Input::GetKey(KEY_LEFT).active || Input::GetMousePos().x < 10)
+	if (Input::GetKey(KEY_LEFT).active || (bEdge && vMouse.x < g_nEdge))
 	{
 		nDir = 3;
 	}
-	if (Input::GetKey(KEY_RIGHT).active || Input::GetMousePos().x > GetRect().GetSize().x - 10)
+	if (Input::GetKey(KEY_RIGHT).active || (bEdge && vMouse.x > vWindow.x - g_nEdge))
 	{
 		nDir = 1;
 	}
-	if (Input::GetKey(KEY_UP).active || Input::GetMousePos().y < 10)
+	if (Input::GetKey(KEY_UP).active || (bEdge && vMouse.y < g_nEdge))
 	{
 		nDir = 2;
 	}
-	if (Input::GetKey(KEY_DOWN).active || Input::GetMousePos().y > GetRect().GetSize().y - 10)
+	if (Input::GetKey(KEY_DOWN).active || (bEdge && vMouse.y > vWindow.y - g_nEdge))
 	{
 		nDir = 0;
 	}
 
-	if (nDir != -1)
+	if (nDir != -1 && !m_bDragged && CSplashGame::GetInstance()->CanMoveCamera())
 	{
 		int nNewDir = (nDir + m_nRotation) % 4;
 
@@ -497,7 +586,20 @@ void CTiledMapRenderer::Update()
 	if (Input::GetMouseWheel() != 0 && !CSplashGame::GetInstance()->IsCursorAboveGui())
 	{
 		SetZoom(m_nZoom + (Input::GetMouseWheel() > 0 ? 1 : -1), Input::GetMousePos());
+		LimitCamera();
+		if (m_bRightHeld) StartDrag();
 	}
+	LimitCamera();
+}
+
+void CTiledMapRenderer::ClearUnderCursor()
+{
+	m_aSpritesUnderCursor.clear();
+	m_nGuestUnderCursor = 0;
+	m_nSpritesBelowGuest = 0;
+	m_vTileUnderCursor = { -1,-1 };
+	m_SpriteUnderCursor = SSpriteHit();
+	m_SurfaceUnderCursor = SSpriteHit();
 }
 
 void CTiledMapRenderer::ClearSelector()

@@ -6,16 +6,16 @@
 		"spriteheight": 40,
 		"spriteslot": "object",
 		"sprites": [
-			"resources/facilities/shower.png"
+			"resources/facilities/shower_stand.png"
 		],
 		"boxes": [
 			{
 				"x": 0,
 				"y": 0,
-				"bottom": 32,
+				"bottom": 0,
 				"sizex": 16,
 				"sizey": 16,
-				"height": 8
+				"height": 32
 			}
 		],
 		"facility": {

@@ -17,8 +17,7 @@ namespace
 	const int g_nDoneWidth = 38;
 	const int g_nToolsWidth = 3 * (g_vButton.x + g_nGap);
 	const int g_nPartsX = g_nMargin + g_nToolsWidth + g_nSeparator;
-	const int g_nShowerX = g_nPartsX + 3 * (g_vButton.x + g_nGap); //it is with the parts, the machines are after it
-	const int g_nDevicesX = g_nShowerX + g_vButton.x + g_nGap + g_nSeparator;
+	const int g_nDevicesX = g_nPartsX + 3 * (g_vButton.x + g_nGap) + g_nSeparator;
 	const int g_nTextX = g_nDevicesX + g_nToolsWidth + g_nSeparator;
 	const IntVec g_vSize = { g_nTextX + g_nTextWidth + g_nDoneWidth + g_nMargin, g_vButton.y + 2 * g_nMargin };
 
@@ -47,15 +46,13 @@ namespace
 		const char* m_sImage; //the same as on the map
 		int m_nImageY; //on the button, the upper part of these images is empty
 	};
-	const SDevice g_aDevices[] = { //the shower is the first
-		{ "Shower", "shower", "resources/facilities/shower.png", -9 },
+	const SDevice g_aDevices[] = {
 		{ "Pump", "pump", "resources/facilities/pump.png", -16 },
 		{ "Heater", "heater", "resources/facilities/heater.png", -16 },
 		{ "Filter", "filter", "resources/facilities/filter.png", -16 }
 	};
 	const IntVec g_vDeviceImage = { 64,72 };
 
-	int GetDeviceX(int i) { return i == 0 ? g_nShowerX : g_nDevicesX + (i - 1) * (g_vButton.x + g_nGap); }
 	const CAsset* GetDevice(int i) { return CDataStore::GetInstance().Get<CAsset>(g_aDevices[i].m_sAsset); }
 }
 
@@ -79,7 +76,7 @@ PGuiWindow CPoolBuildWindow::Create(CTiledMap* pMap)
 	pWindow->AddSeparator(g_nDevicesX - g_nSeparator);
 	for (int i = 0; i < s_nDevices; ++i)
 	{
-		pWindow->m_aDevices[i] = pWindow->AddButton(GetDeviceX(i), g_vButton.x, [pMap, i]() { pMap->BuildPoolDevice(GetDevice(i)); });
+		pWindow->m_aDevices[i] = pWindow->AddButton(g_nDevicesX + i * (g_vButton.x + g_nGap), g_vButton.x, [pMap, i]() { pMap->BuildPoolDevice(GetDevice(i)); });
 		PGuiImage pImage = PNEW(CGuiImage);
 		pImage->SetClickable(false); //the click is for the button
 		pImage->SetImage(g_aDevices[i].m_sImage);
@@ -150,7 +147,6 @@ std::string CPoolBuildWindow::GetStatusText(const CTiledMap& Map)
 	AddRemoved(Status.m_nLadders, " ladder", " ladders");
 	AddRemoved(Status.m_nStairs, " stairs", " stairs");
 	AddRemoved(Status.m_nFootBaths, " foot-washing pool", " foot-washing pools");
-	AddRemoved(Status.m_nShowers, " shower", " showers");
 	AddRemoved(Status.m_nMachines, " machine", " machines");
 	switch (Status.m_eResult)
 	{
@@ -226,7 +222,7 @@ void CPoolBuildWindow::Render()
 		if (bSelected) sHint = GetPartTool(i) == EPoolTool::Ladder ? "Place it on the edge of the pool" : GetPartTool(i) == EPoolTool::FootBath ? "Place it on a tile next to the pool" : "Place them on a shallow edge of the pool";
 		if (m_pLayer->IsHovered(m_aParts[i].get())) sHovered = GetPartText(i);
 	}
-	if (pSelected) sHint = pSelected->IsFacility() ? "Place it on a path near the pool" : "Place it next to the pool";
+	if (pSelected) sHint = "Place it next to the pool";
 	for (int i = 0; i < s_nDevices; ++i)
 	{
 		const bool bSelected = pSelected && GetDevice(i) == pSelected;

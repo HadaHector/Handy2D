@@ -9,6 +9,7 @@ std::set<int> Input::m_aJustReleased;
 std::set<int> Input::m_aPressed;
 IntVec Input::m_vMousePos;
 int Input::m_nMouseWheel = 0;
+std::string Input::m_sText;
 
 class SDLEventHandler
 {
@@ -60,6 +61,7 @@ class SDLEventHandler
 			State.active = false;
 			State.released = true;
 			Input::m_aJustReleased.insert(key);
+			SDL_CaptureMouse(SDL_FALSE);
 		}
 		break;
 		case SDL_MOUSEWHEEL:
@@ -85,6 +87,16 @@ SToggleState& Input::GetButton(int key)
 	}
 }
 
+bool Input::IsMouseInWindow()
+{
+	return SDL_GetMouseFocus() != nullptr && SDL_GetKeyboardFocus() != nullptr;
+}
+
+void Input::CaptureMouse()
+{
+	SDL_CaptureMouse(SDL_TRUE);
+}
+
 void Input::Update()
 {
 	for (auto&& it : m_aJustReleased)
@@ -100,6 +112,7 @@ void Input::Update()
 	m_aJustReleased.clear();
 	m_aJustPressed.clear();
 	m_nMouseWheel = 0;
+	m_sText.clear();
 
 	for (auto&& it : m_aPressed)
 	{

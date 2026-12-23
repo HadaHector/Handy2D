@@ -1,0 +1,23 @@
+{
+	"bench": {
+		"$type": "CAsset",
+		"buildprice": 25,
+		"destroyprice": 3,
+		"spriteheight": 40,
+		"spriteslot": "object",
+		"sprites": [
+			"resources/facilities/bench_0.png",
+			"resources/facilities/bench_1.png",
+			"resources/facilities/bench_2.png",
+			"resources/facilities/bench_3.png"
+		],
+		"facility": {
+			"type": "bench",
+			"name": "Bench",
+			"price": 0,
+			"appeal": 1,
+			"capacity": 2,
+			"inside": false
+		}
+	}
+}

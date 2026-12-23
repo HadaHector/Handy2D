@@ -60,6 +60,22 @@ int CToolWindow::InitOptions(CTiledMap* pMap, const std::string& sTitle, const s
 	return 2 * g_nMargin + nRows * nStep + g_nNameHeight;
 }
 
+void CToolWindow::AddTurnButton()
+{
+	const int nStep = g_nButtonSize + g_nGap;
+	const int nRow = ((int)m_aOptions.size() - 1) / g_nColumns;
+	m_pTurn = PNEW(CGuiButton);
+	m_pTurn->SetImage("resources/gui/button.png", 3);
+	m_pTurn->SetIcon("resources/gui/icons/turn_building.png", { 26,26 });
+	m_pTurn->SetPosition({ g_nMargin + (g_nColumns - 1) * nStep, g_nMargin + nRow * nStep });
+	m_pTurn->SetSize({ g_nButtonSize,g_nButtonSize });
+	m_pTurn->AddClickEventListener([this](SClickEvent& Event) {
+		Event.m_bPropagation = false;
+		m_pMap->TurnBuilding();
+	});
+	GetContent()->AddChild(m_pTurn);
+}
+
 PGuiButton CToolWindow::AddSmallButton(IntVec vPos, int nWidth, const std::string& sText, std::function<void()> OnClick)
 {
 	PGuiButton pButton = PNEW(CGuiButton);
@@ -116,6 +132,11 @@ void CToolWindow::Render()
 	}
 	const std::string sStatus = m_pMap->GetInteractionMode() == EInteraction_PoolBuild ? CPoolBuildWindow::GetStatusText(*m_pMap) : "";
 	m_pName->SetText(m_nSelected < 0 ? "Nothing selected" : !sStatus.empty() ? sStatus : m_aOptions[m_nSelected].m_sName);
+	if (m_pTurn)
+	{
+		m_pTurn->SetVisible(m_pMap->CanTurnBuilding());
+		if (m_pMap->CanTurnBuilding() && m_pLayer->IsHovered(m_pTurn.get())) m_pName->SetText("Turn the building (R)");
+	}
 
 	CGuiWindow::Render();
 }

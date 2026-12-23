@@ -6,7 +6,10 @@
 		"spriteheight": 40,
 		"spriteslot": "object",
 		"sprites": [
-			"resources/facilities/drink.png"
+			"resources/facilities/drink_0.png",
+			"resources/facilities/drink_1.png",
+			"resources/facilities/drink_2.png",
+			"resources/facilities/drink_3.png"
 		],
 		"boxes": [
 			{
@@ -20,12 +23,15 @@
 		],
 		"facility": {
 			"type": "drink",
+			"door": true,
 			"name": "Drink stand",
 			"price": 300,
 			"cost": 100,
 			"appeal": 8,
-			"capacity": 4,
-			"usetime": 4,
+			"capacity": 2,
+			"usetime": 3,
+			"eattime": 12,
+			"trash": true,
 			"inside": false
 		}
 	}

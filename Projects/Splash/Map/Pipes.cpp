@@ -533,11 +533,15 @@ void CTiledMap::UpdatePipeTool()
 	}
 	m_nPipeShiftY = nMouseY;
 
-	if (Input::GetKey(MOUSE_RIGHT).pressed && !bOverGui)
+	if (m_Renderer.IsRightClicked() && !bOverGui)
 	{
 		SPipeCell Cell;
 		if (m_bPipeDragged) m_bPipeDragged = false; //only cancels it
-		else if (GetPipeUnderCursor(Cell)) RemovePipe(Cell);
+		else if (GetPipeUnderCursor(Cell))
+		{
+			if (FindPipe(Cell)->m_pPart && EditPoolOf(Cell.m_vTile, false)) return;
+			RemovePipe(Cell);
+		}
 	}
 	if (Input::GetKey(MOUSE_LEFT).pressed && !bOverGui && !(Target == None))
 	{

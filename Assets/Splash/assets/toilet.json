@@ -6,7 +6,10 @@
 		"spriteheight": 40,
 		"spriteslot": "object",
 		"sprites": [
-			"resources/facilities/toilet.png"
+			"resources/facilities/toilet_0.png",
+			"resources/facilities/toilet_1.png",
+			"resources/facilities/toilet_2.png",
+			"resources/facilities/toilet_3.png"
 		],
 		"boxes": [
 			{
@@ -20,6 +23,7 @@
 		],
 		"facility": {
 			"type": "toilet",
+			"door": true,
 			"name": "Toilet",
 			"price": 50,
 			"appeal": 5,

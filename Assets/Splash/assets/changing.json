@@ -6,7 +6,10 @@
 		"spriteheight": 40,
 		"spriteslot": "object",
 		"sprites": [
-			"resources/facilities/changing.png"
+			"resources/facilities/changing_0.png",
+			"resources/facilities/changing_1.png",
+			"resources/facilities/changing_2.png",
+			"resources/facilities/changing_3.png"
 		],
 		"boxes": [
 			{
@@ -20,6 +23,7 @@
 		],
 		"facility": {
 			"type": "changing",
+			"door": true,
 			"name": "Changing room",
 			"price": 100,
 			"appeal": 5,

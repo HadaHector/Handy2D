@@ -1,0 +1,35 @@
+{
+	"trashcan": {
+		"$type": "CAsset",
+		"buildprice": 15,
+		"destroyprice": 2,
+		"spriteheight": 40,
+		"spriteslot": "object",
+		"sprites": [
+			"resources/facilities/trashcan_0.png",
+			"resources/facilities/trashcan_1.png",
+			"resources/facilities/trashcan_2.png",
+			"resources/facilities/trashcan_3.png"
+		],
+		"facility": {
+			"type": "trashcan",
+			"name": "Trash can",
+			"price": 0,
+			"appeal": 0,
+			"capacity": 4,
+			"trashcapacity": 20,
+			"inside": false
+		}
+	},
+	"trashcanfull": {
+		"$type": "CAsset",
+		"spriteheight": 40,
+		"spriteslot": "object",
+		"sprites": [
+			"resources/facilities/trashcan_full_0.png",
+			"resources/facilities/trashcan_full_1.png",
+			"resources/facilities/trashcan_full_2.png",
+			"resources/facilities/trashcan_full_3.png"
+		]
+	}
+}

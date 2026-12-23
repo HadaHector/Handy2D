@@ -20,7 +20,6 @@
 namespace
 {
 	const char* g_sFootBath = "footbath"; //the name of its road asset
-	const int g_nShowerDistance = 3; //a shower can be this many tiles from the edge of the pool
 
 	SSpriteData MakePoolPartSprite(const SPoolPartAsset::SLayer& Layer, int nEdge, int nHeight)
 	{
@@ -137,9 +136,9 @@ bool CTiledMap::RemovePoolTile(IntVec vPos, int nHeight)
 	return pPool && RemovePoolTiles(*pPool, { vPos });
 }
 
-bool CTiledMap::RemovePoolTiles(CPool& Pool, const std::vector<IntVec>& aTiles)
+bool CTiledMap::RemovePoolTiles(CPool& Pool, const std::vector<IntVec>& aTiles, bool bWithWater)
 {
-	if (!Pool.CanChangeTiles() || !Pool.IsConnectedWithout(aTiles)) return false;
+	if (!(Pool.CanChangeTiles() || bWithWater) || !Pool.IsConnectedWithout(aTiles)) return false;
 	const CPoolAsset* pAsset = GetPoolAsset(Pool);
 	const int nPrice = pAsset ? pAsset->GetDestroyPrice() * (int)aTiles.size() : 0;
 	if (!CanPay(nPrice)) return false;
@@ -220,16 +219,6 @@ bool CTiledMap::IsNextToPool(const CPool& Pool, IntVec vPos) const
 	});
 }
 
-bool CTiledMap::IsInReach(const CPool& Pool, IntVec vPos, const CAsset& Device) const
-{
-	if (Device.GetFacility().m_eType != EFacilityType::Shower) return IsNextToPool(Pool, vPos);
-	const std::vector<IntVec>& aTiles = Pool.GetTiles();
-	return std::any_of(aTiles.begin(), aTiles.end(), [&](const IntVec& vTile)
-	{
-		return std::abs(vTile.x - vPos.x) <= g_nShowerDistance && std::abs(vTile.y - vPos.y) <= g_nShowerDistance;
-	});
-}
-
 const SRoad* CTiledMap::FindFootBath(const CPool& Pool, IntVec vPos) const
 {
 	if (!HasFlatRoad(vPos, Pool.m_nHeight) || !IsNextToPool(Pool, vPos)) return nullptr;
@@ -244,6 +233,74 @@ int CTiledMap::GetPoolPartsPrice(const CPool& Pool, const SPoolTile& Tile) const
 	int nPrice = Tile.m_nStairs >= 0 ? pAsset->GetStairs().m_nDestroyPrice : 0;
 	for (int i = 0; i < 4; ++i) nPrice += Tile.HasLadder(i) ? pAsset->GetLadder().m_nDestroyPrice : 0;
 	return nPrice;
+}
+
+void CTiledMap::RemovePoolThing(const CPool& Pool, IntVec vTile)
+{
+	const SPlacedObject* pMachine = FindPoolMachine(Pool, vTile);
+	const SRoad* pFootBath = FindFootBath(Pool, vTile);
+	if (!pMachine && !pFootBath) return;
+	SSpriteHit Object;
+	Object.m_vTile = vTile;
+	Object.m_eSlot = pMachine ? GetObjectSlot(*pMachine) : STileSpriteData::Ground;
+	Object.m_nSortHeight = pMachine ? pMachine->m_nHeight : pFootBath->m_nHeight * 16;
+	if (!pMachine) Object.m_sData = "road";
+	RemoveAt(Object);
+}
+
+std::vector<IntVec> CTiledMap::GetPoolThings(const CPool& Pool) const
+{
+	std::vector<IntVec> aThings;
+	if (Pool.GetTiles().empty()) return aThings;
+	IntVec vMin = Pool.GetTiles()[0], vMax = vMin;
+	for (const IntVec& vTile : Pool.GetTiles())
+	{
+		vMin = { (std::min)(vMin.x, vTile.x), (std::min)(vMin.y, vTile.y) };
+		vMax = { (std::max)(vMax.x, vTile.x), (std::max)(vMax.y, vTile.y) };
+	}
+	for (int y = (std::max)(vMin.y - 1, 0); y <= (std::min)(vMax.y + 1, m_vSize.y - 1); ++y)
+	{
+		for (int x = (std::max)(vMin.x - 1, 0); x <= (std::min)(vMax.x + 1, m_vSize.x - 1); ++x)
+		{
+			const IntVec vTile(x, y);
+			auto IsUsedBy = [&](const CPool& Other) { return FindPoolMachine(Other, vTile) || FindFootBath(Other, vTile); };
+			if (!CanBuildAt(vTile) || !IsUsedBy(Pool)) continue;
+			const bool bShared = std::any_of(m_aPools.begin(), m_aPools.end(), [&](const std::unique_ptr<CPool>& pOther) { return pOther.get() != &Pool && IsUsedBy(*pOther); });
+			if (!bShared) aThings.push_back(vTile);
+		}
+	}
+	return aThings;
+}
+
+bool CTiledMap::HasPoolThings(int nPoolID) const
+{
+	const CPool* pPool = GetPool(nPoolID);
+	return pPool && !GetPoolThings(*pPool).empty();
+}
+
+int CTiledMap::GetPoolDemolishPrice(int nPoolID) const
+{
+	const CPool* pPool = GetPool(nPoolID);
+	const CPoolAsset* pAsset = pPool ? GetPoolAsset(*pPool) : nullptr;
+	if (!pAsset) return 0;
+	int nPrice = pAsset->GetDestroyPrice() * (int)pPool->GetTiles().size();
+	for (const IntVec& vTile : GetPoolThings(*pPool))
+	{
+		const SPlacedObject* pMachine = FindPoolMachine(*pPool, vTile);
+		nPrice += pMachine ? pMachine->m_pAsset->GetDestroyPrice() : m_aRoadTypes[FindFootBath(*pPool, vTile)->m_nRoadType]->GetDestroyPrice();
+	}
+	return nPrice;
+}
+
+bool CTiledMap::DemolishPool(int nPoolID)
+{
+	CPool* pPool = GetPool(nPoolID);
+	if (!pPool || !CanPay(GetPoolDemolishPrice(nPoolID))) return false;
+	if (GetEditedPool() == nPoolID) SetInteractionMode(EInteraction_Select);
+	for (const IntVec& vTile : GetPoolThings(*pPool)) RemovePoolThing(*pPool, vTile);
+	const std::vector<IntVec> aTiles = pPool->GetTiles(); //a copy, they are removed from the pool one by one
+	for (const IntVec& vTile : aTiles) MarkWalkChanged(vTile);
+	return RemovePoolTiles(*pPool, aTiles, true);
 }
 
 void CTiledMap::DeletePool(int nID)
@@ -285,6 +342,7 @@ void CTiledMap::UpdatePoolWater()
 {
 	const CCalendar& Calendar = m_Park.GetCalendar();
 	const std::vector<double> aSwimmers = m_Guests.CountSwimmers();
+	const std::vector<std::pair<int, int>> aGuests = m_Guests.CountPoolGuests();
 	for (const std::unique_ptr<CPool>& pPool : m_aPools)
 	{
 		const CPoolAsset* pAsset = GetPoolAsset(*pPool);
@@ -302,6 +360,8 @@ void CTiledMap::UpdatePoolWater()
 		if (pPool->GetState() == EPoolState::Filled || pPool->GetState() == EPoolState::Filling) m_Park.RunFilters(GetPoolMonthlyCost(*pPool), GetGameFrame());
 		m_Park.BuyHeat(pPool->UpdateTemperature(GetGameFrame(), Calendar.GetOutsideTemperature(), GetPoolHeatPower(*pPool)));
 		const int nDestination = pPool->m_nDestination;
+		if (nDestination >= 0 && nDestination < (int)aGuests.size()) pPool->SetGuests(aGuests[nDestination].first, aGuests[nDestination].second);
+		else pPool->SetGuests(0, 0);
 		pPool->UpdateDirt(GetGameFrame(), nDestination >= 0 && nDestination < (int)aSwimmers.size() ? aSwimmers[nDestination] : 0, GetPoolCleanRate(*pPool));
 		m_WalkMap.SetDestinationWater(nDestination, pPool->GetWater()->m_fTemperature, pPool->GetWater()->m_fDirt);
 
@@ -433,8 +493,8 @@ const SPlacedObject* CTiledMap::FindPoolMachine(const CPool& Pool, IntVec vPos) 
 	if (vPos.x < 0 || vPos.x >= m_vSize.x || vPos.y < 0 || vPos.y >= m_vSize.y) return nullptr;
 	for (const SPlacedObject& Object : m_aObjects[vPos.y * m_vSize.x + vPos.x])
 	{
-		if (Object.m_nHeight != Pool.m_nHeight * 16 || !IsInReach(Pool, vPos, *Object.m_pAsset)) continue;
-		if (Object.m_pAsset->IsPoolDevice() || Object.m_pAsset->GetWaterPart() == EWaterPart::Pump || Object.m_pAsset->GetFacility().m_eType == EFacilityType::Shower) return &Object;
+		if (Object.m_nHeight != Pool.m_nHeight * 16 || !IsNextToPool(Pool, vPos)) continue;
+		if (Object.m_pAsset->IsPoolDevice() || Object.m_pAsset->GetWaterPart() == EWaterPart::Pump) return &Object;
 	}
 	return nullptr;
 }
@@ -486,7 +546,7 @@ CTiledMap::SPoolPlan CTiledMap::MakePoolPlan(IntVec vFrom, IntVec vTo) const
 				{
 					Plan.m_aMachines.push_back(vTile);
 					Plan.m_Status.m_nPrice += pMachine->m_pAsset->GetDestroyPrice();
-					++(pMachine->m_pAsset->IsFacility() ? Plan.m_Status.m_nShowers : Plan.m_Status.m_nMachines);
+					++Plan.m_Status.m_nMachines;
 				}
 				else if (pFootBath)
 				{
@@ -554,16 +614,7 @@ void CTiledMap::BuildPoolPlan(const SPoolPlan& Plan)
 	{
 		for (const IntVec& vTile : Plan.m_aMachines)
 		{
-			const CPool* pPool = GetPool(m_nEditedPool);
-			const SPlacedObject* pMachine = pPool ? FindPoolMachine(*pPool, vTile) : nullptr;
-			const SRoad* pFootBath = pPool ? FindFootBath(*pPool, vTile) : nullptr;
-			if (!pMachine && !pFootBath) continue;
-			SSpriteHit Object;
-			Object.m_vTile = vTile;
-			Object.m_eSlot = pMachine ? GetObjectSlot(*pMachine) : STileSpriteData::Ground;
-			Object.m_nSortHeight = pMachine ? pMachine->m_nHeight : pFootBath->m_nHeight * 16;
-			if (!pMachine) Object.m_sData = "road";
-			RemoveAt(Object);
+			if (const CPool* pPool = GetPool(m_nEditedPool)) RemovePoolThing(*pPool, vTile);
 		}
 		CPool* pPool = GetPool(m_nEditedPool);
 		for (const IntVec& vTile : Plan.m_aParts)
@@ -589,7 +640,7 @@ void CTiledMap::UpdatePoolTool(STerrainHit Hit)
 		return;
 	}
 
-	if (Input::GetKey(MOUSE_RIGHT).pressed)
+	if (m_Renderer.IsRightClicked())
 	{
 		if (m_vPoolFrom != IntVec(-1, -1)) m_vPoolFrom = { -1,-1 }; //only cancels it
 		else RemoveUnderCursor();
@@ -760,7 +811,7 @@ void CTiledMap::UpdatePoolDeviceTool(const CPool& Pool, const STerrainHit& Hit)
 	if (vTile == IntVec(-1, -1)) return;
 
 	const SPlacedObject Object = MakeObject(m_pAssetToBuild, vTile, 0, 0);
-	const bool bInReach = Object.m_nHeight == Pool.m_nHeight * 16 && IsInReach(Pool, vTile, *m_pAssetToBuild);
+	const bool bInReach = Object.m_nHeight == Pool.m_nHeight * 16 && IsNextToPool(Pool, vTile);
 	if (Input::GetKey(MOUSE_LEFT).pressed && bInReach) CreateObject(m_pAssetToBuild, vTile);
 
 	//after the click, so it already shows if there is place for one more

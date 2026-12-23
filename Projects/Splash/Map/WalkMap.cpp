@@ -89,6 +89,13 @@ void CWalkMap::UpdateChunk(int nChunk)
 	Chunk.m_aFirst.assign(s_nWalkChunkSize * s_nWalkChunkSize + 1, 0);
 	const IntVec vOrigin = { (nChunk % m_vChunks.x) * s_nWalkChunkSize, (nChunk / m_vChunks.x) * s_nWalkChunkSize };
 
+	//a table takes up its whole path tile
+	auto IsTableAt = [this](IntVec vPos, int nLevel)
+	{
+		const SFacility* pFacility = m_Map.GetPark().FindFacilityAt(vPos);
+		return pFacility && pFacility->GetInfo().m_eType == EFacilityType::Table && pFacility->m_nLevel == nLevel;
+	};
+
 	//the surfaces: one for every road and pool tile, with its links
 	for (int nTile = 0; nTile < s_nWalkChunkSize * s_nWalkChunkSize; ++nTile)
 	{
@@ -97,11 +104,16 @@ void CWalkMap::UpdateChunk(int nChunk)
 		if (vPos.x >= m_vSize.x || vPos.y >= m_vSize.y) continue;
 		for (const SRoad& Road : m_Map.GetRoads(vPos))
 		{
+			if (IsTableAt(vPos, Road.m_nHeight)) continue;
 			SWalkSurface Surface;
 			Surface.m_nLevel = (int16_t)Road.m_nHeight;
 			Surface.m_nSlope = (int8_t)Road.m_nSlope;
 			Surface.m_fWashing = (float)m_Map.GetRoadWashing(Road);
 			Surface.m_bSunbathing = m_Map.IsSunbathingRoad(Road, vPos);
+			for (int i = 0; i < 4; ++i)
+			{
+				if (m_Map.IsSideTakenAt(vPos, i, Road.m_nHeight)) Surface.m_nTakenSide = (int8_t)i;
+			}
 			for (int i = 0; i < 4; ++i)
 			{
 				if (const SPoolTile* pPoolTile = m_Map.FindPoolNextTo(vPos, Road, i))
@@ -117,7 +129,7 @@ void CWalkMap::UpdateChunk(int nChunk)
 				const int nFirst = Road.GetCornerHeight(i), nSecond = Road.GetCornerHeight((i + 1) % 4);
 				const IntVec vNext = vPos + g_aWalkDirections[i];
 				const SRoad* pNext = m_Map.FindRoad(vNext, (i + 2) % 4, Road.GetEdgeHeight(i));
-				if (!pNext || m_Map.IsWayClosed(vPos, i, nFirst, nSecond)) continue;
+				if (!pNext || m_Map.IsWayClosed(vPos, i, nFirst, nSecond) || IsTableAt(vNext, pNext->m_nHeight)) continue;
 				Surface.m_nLinks |= 1 << i;
 				Surface.m_aNextLevel[i] = (int16_t)pNext->m_nHeight;
 			}
@@ -134,7 +146,7 @@ void CWalkMap::UpdateChunk(int nChunk)
 			for (int i = 0; i < 4; ++i)
 			{
 				//over the pool, or out of it
-				if (!Tile.IsConnected(i) && !m_Map.FindRoadNextToPool(vPos, Tile, i)) continue;
+				if (!Tile.IsConnected(i) && (!m_Map.FindRoadNextToPool(vPos, Tile, i) || IsTableAt(vPos + g_aWalkDirections[i], Tile.m_nHeight))) continue;
 				if (Tile.HasEntry(i)) Surface.m_nEntries |= 1 << i;
 				Surface.m_nLinks |= 1 << i;
 				Surface.m_aNextLevel[i] = Tile.IsConnected(i) ? (int16_t)Tile.m_nHeight : (int16_t)m_Map.FindRoadNextToPool(vPos, Tile, i)->m_nHeight;

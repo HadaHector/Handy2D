@@ -67,6 +67,11 @@ public:
 	int GetReplacement() const { return m_nReplacement; } //water per second
 	void SetReplacement(int nReplacement);
 
+	//How full it is: the guests in it and on their way to it, for every tile
+	void SetGuests(int nSwimming, int nComing) { m_nSwimming = nSwimming; m_nComing = nComing; } //counted in every frame
+	double GetDensity() const { return GetSwimmerDensity() + (m_aTiles.empty() ? 0 : (double)m_nComing / m_aTiles.size()); }
+	double GetSwimmerDensity() const { return m_aTiles.empty() ? 0 : (double)m_nSwimming / m_aTiles.size(); } //only the ones in it
+
 	int m_nHeight = 0; //level of the ground around it, set by the first tile
 	//what the tiles show now, the map updates them when these change
 	int m_nShownSurface = 0; //how far the surface of the water is below the rim, in pixels. Tiles with a higher floor are dry
@@ -83,4 +88,5 @@ private:
 	std::shared_ptr<SPoolWater> m_pWater;
 	int m_nTarget = 28;
 	int m_nReplacement = 0;
+	int m_nSwimming = 0, m_nComing = 0;
 };

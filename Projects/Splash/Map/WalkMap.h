@@ -29,6 +29,7 @@ struct SWalkSurface
 	bool m_bSwimming = false; //only in the water: the pool is full, the guests can swim there
 	float m_fWashing = 0; //of a foot-washing pool, how much of their dirt the guests lose
 	bool m_bSunbathing = false; //the guests can lie down here
+	int8_t m_nTakenSide = -1; //there is a bench or trash can at this edge, the guests keep away from it. -1: none
 	uint8_t m_nWaterDepth = 0; //how far the water is below the rim, in pixels
 
 	bool HasLink(int nEdge) const { return (m_nLinks & (1 << nEdge)) != 0; }

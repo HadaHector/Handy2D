@@ -6,7 +6,10 @@
 		"spriteheight": 40,
 		"spriteslot": "object",
 		"sprites": [
-			"resources/facilities/food.png"
+			"resources/facilities/food_0.png",
+			"resources/facilities/food_1.png",
+			"resources/facilities/food_2.png",
+			"resources/facilities/food_3.png"
 		],
 		"boxes": [
 			{
@@ -20,12 +23,16 @@
 		],
 		"facility": {
 			"type": "food",
+			"door": true,
 			"name": "Snack bar",
 			"price": 500,
 			"cost": 200,
 			"appeal": 10,
-			"capacity": 4,
-			"usetime": 5,
+			"capacity": 2,
+			"usetime": 4,
+			"eattime": 25,
+			"needsseat": true,
+			"trash": true,
 			"inside": false
 		}
 	}

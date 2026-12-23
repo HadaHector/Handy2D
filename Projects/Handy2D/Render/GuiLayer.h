@@ -65,6 +65,7 @@ public:
 
 	virtual void Render();
 	void SetLayer(CGuiLayer* pLayer); //also for everything inside it
+	CGuiLayer* GetLayer() const { return m_pLayer; } //nullptr: it isn't on the screen
 
 	int AddClickEventListener(std::function<void(SClickEvent&)> Event);
 	void ClearClickEventListeners() { m_aClickEventHandlers.clear(); }
@@ -199,6 +200,10 @@ public:
 
 	bool IsCursorAboveElement() const { return m_bCursorAboveElement; }
 	bool IsHovered(const CGuiElement* pElem) const { return pElem && m_pHoveredElement.lock().get() == pElem; } //it is the topmost clickable one at the mouse
+	//the element that gets the typed text. It loses it when something else is clicked, or it is removed
+	void SetFocus(PGuiElement pElem) { m_pFocusedElement = pElem; }
+	bool IsFocused(const CGuiElement* pElem) const { return pElem && m_pFocusedElement.lock().get() == pElem; }
+	bool HasFocus() const;
 	bool IsPressed(const CGuiElement* pElem, int nButton) const; //nButton is held since it was pressed above this element, the mouse can be anywhere now
 private:
 	PGuiElement m_pRoot;
@@ -208,6 +213,7 @@ private:
 
 	bool m_bCursorAboveElement = false;
 	WGuiElement m_pHoveredElement;
+	WGuiElement m_pFocusedElement;
 	WGuiElement m_aPressedElements[3]; //where the left, right and middle buttons were pressed, the click needs the same element
 };
 

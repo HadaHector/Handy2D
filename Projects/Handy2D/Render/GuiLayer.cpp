@@ -126,6 +126,12 @@ namespace
 	const int aButtons[3] = { MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE };
 }
 
+bool CGuiLayer::HasFocus() const
+{
+	const PGuiElement pElem = m_pFocusedElement.lock();
+	return pElem && pElem->GetLayer() == this;
+}
+
 bool CGuiLayer::IsPressed(const CGuiElement* pElem, int nButton) const
 {
 	for (int i = 0; i < 3; ++i)
@@ -170,6 +176,7 @@ void CGuiLayer::HandleEvents()
 		if (Input::GetKey(aButtons[i]).pressed)
 		{
 			m_aPressedElements[i] = pTop;
+			if (!IsFocused(pTop.get())) m_pFocusedElement.reset();
 			if (pTop) pTop->OnPress(Event);
 		}
 		if (Input::GetKey(aButtons[i]).released)

@@ -1,12 +1,13 @@
 #include "FacilityWindow.h"
 #include "Map/TiledMap.h"
+#include "SplashGame.h"
 
 namespace
 {
 	const char* g_sFont = "tahoma.ttf";
 	const int g_nFontSize = 12;
 	const Color g_TextColor = { 30,50,55,255 };
-	const IntVec g_vPageSize = { 252,230 };
+	const IntVec g_vPageSize = { 252,264 };
 	const int g_nTabsTop = 4; //space between the title and the tabs
 	const int g_nPriceStep = 50; //in cents
 }
@@ -68,10 +69,9 @@ void CFacilityWindow::InitOverview(const PGuiElement& pPage)
 	const SFacility* pFacility = m_pMap->GetPark().GetFacility(m_nFacilityID);
 	const bool bEntrance = pFacility && pFacility->GetInfo().m_eType == EFacilityType::Entrance;
 	AddText(pPage, { 10,126 }, { 116,16 }, EHA_Left, bEntrance ? "Park entrance fee" : "Price");
-	const bool bFree = pFacility && pFacility->GetInfo().m_nPrice == 0; //always
-	if (!bFree) AddPriceButton(pPage, { 130,123 }, "-", -g_nPriceStep);
+	AddPriceButton(pPage, { 130,123 }, "-", -g_nPriceStep);
 	m_pPrice = AddText(pPage, { 154,126 }, { 64,16 }, EHA_Center);
-	if (!bFree) AddPriceButton(pPage, { 220,123 }, "+", g_nPriceStep);
+	AddPriceButton(pPage, { 220,123 }, "+", g_nPriceStep);
 
 	const char* aNames[Stat_Count] = { "Guests now", "Guests so far", "Income", "Supplies for a guest" };
 	for (int i = 0; i < Stat_Count; ++i)
@@ -80,6 +80,17 @@ void CFacilityWindow::InitOverview(const PGuiElement& pPage)
 		AddText(pPage, { 10,nY }, { 140,16 }, EHA_Left, aNames[i]);
 		m_aStats[i] = AddText(pPage, { 152,nY }, { 90,16 }, EHA_Right);
 	}
+
+	PGuiButton pDemolish = PNEW(CGuiButton);
+	pDemolish->SetImage("resources/gui/button.png", 3);
+	pDemolish->SetText("Demolish", g_sFont, g_nFontSize, g_TextColor);
+	pDemolish->SetPosition({ 162,230 });
+	pDemolish->SetSize({ 80,26 });
+	pDemolish->AddClickEventListener([this](SClickEvent& Event) {
+		Event.m_bPropagation = false;
+		CSplashGame::GetInstance()->AskDemolishFacility(m_nFacilityID);
+	});
+	pPage->AddChild(pDemolish);
 }
 
 void CFacilityWindow::Render()

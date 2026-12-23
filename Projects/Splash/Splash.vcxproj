@@ -142,6 +142,10 @@
     <ClCompile Include="Gui\GuiProgressBar.cpp" />
     <ClCompile Include="Gui\GuiTabs.cpp" />
     <ClCompile Include="Gui\GuiWindow.cpp" />
+    <ClCompile Include="Gui\ListWindow.cpp" />
+    <ClCompile Include="Gui\MainMenu.cpp" />
+    <ClCompile Include="Gui\DebugWindow.cpp" />
+    <ClCompile Include="Gui\MenuWindow.cpp" />
     <ClCompile Include="Gui\MoneyWindow.cpp" />
     <ClCompile Include="Gui\StaffWindow.cpp" />
     <ClCompile Include="Gui\ParkWindow.cpp" />
@@ -152,6 +156,7 @@
     <ClCompile Include="Gui\TerrainWindow.cpp" />
     <ClCompile Include="Gui\Toolbar.cpp" />
     <ClCompile Include="Gui\ToolWindow.cpp" />
+    <ClCompile Include="IO\GameFiles.cpp" />
     <ClCompile Include="IO\JsonIO.cpp" />
     <ClCompile Include="Splash.cpp" />
     <ClCompile Include="SplashGame.cpp" />
@@ -195,6 +200,10 @@
     <ClInclude Include="Gui\GuiProgressBar.h" />
     <ClInclude Include="Gui\GuiTabs.h" />
     <ClInclude Include="Gui\GuiWindow.h" />
+    <ClInclude Include="Gui\ListWindow.h" />
+    <ClInclude Include="Gui\MainMenu.h" />
+    <ClInclude Include="Gui\DebugWindow.h" />
+    <ClInclude Include="Gui\MenuWindow.h" />
     <ClInclude Include="Gui\MoneyWindow.h" />
     <ClInclude Include="Gui\StaffWindow.h" />
     <ClInclude Include="Gui\ParkWindow.h" />
@@ -206,6 +215,7 @@
     <ClInclude Include="Gui\Toolbar.h" />
     <ClInclude Include="Gui\ToolWindow.h" />
     <ClInclude Include="IO\EnumStrings.h" />
+    <ClInclude Include="IO\GameFiles.h" />
     <ClInclude Include="IO\IOKinds.h" />
     <ClInclude Include="IO\IOSchema.h" />
     <ClInclude Include="IO\IOSchemaStore.h" />

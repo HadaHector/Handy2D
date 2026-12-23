@@ -1,5 +1,6 @@
 #pragma once
 #include "Handy2D.h"
+#include "IO/EnumStrings.h"
 #include <random>
 #include <string>
 #include <vector>
@@ -10,11 +11,24 @@ class CWalkMap;
 class CPark;
 struct SWalkSurface;
 
-//Someone who works in the park. Only mechanics for now
+enum class EStaffJob
+{
+	Mechanic, //repairs the machines
+	Handyman, //picks up the trash and empties the trash cans
+	Count
+};
+
+ENUM_STRINGS(EStaffJob,
+	{ EStaffJob::Mechanic, "mechanic" },
+	{ EStaffJob::Handyman, "handyman" }
+)
+
+//Someone who works in the park
 struct SWorker
 {
 	int m_nID = 0;
 	std::string m_sName;
+	EStaffJob m_eJob = EStaffJob::Mechanic;
 	Vec m_vPos; //in tiles
 	int m_nLevel = 0; //of the surface it is on
 	Vec m_vTarget; //it walks there, always on this tile or on one next to it
@@ -23,19 +37,27 @@ struct SWorker
 	float m_fWait = 0; //seconds until it goes on
 	int m_nMachine = 0; //the ID of the one it goes to or repairs, 0: it has nothing to do
 	bool m_bRepairing = false; //it is there
+	//of a handyman:
+	IntVec m_vCleaned; //the tile with trash or a trash can it goes to or works on, with its level. The others leave it to this one
+	int m_nCleanedLevel = 0;
+	bool m_bCleaning = false; //has it a tile like that?
+	int m_nEmptied = 0; //the ID of the trash can it is emptying, 0: it doesn't do that
+	float m_fWork = 0; //seconds until it is ready with the trash can or a piece of trash, 0: it isn't working now
 	bool m_bFired = false; //it only walks home, and isn't on the list any more
 };
 
 //The staff: hiring, wages, and what they do. The mechanics walk around in the park until a machine breaks, then the nearest one goes there.
+//The handymen walk around too, but they only do what they see in a few steps from them.
 //They walk on the walk map like the guests.
 class CStaff
 {
 public:
 	CStaff(const CTiledMap& Map, const CWalkMap& WalkMap, CTiledMapRenderer& Renderer, CPark& Park) : m_Map(Map), m_WalkMap(WalkMap), m_Renderer(Renderer), m_Park(Park) {}
 
-	static const int s_nMechanicWage = 400; //dollars in a month
+	static int GetWage(EStaffJob eJob); //dollars in a month
+	int GetWages() const; //of all of them
 
-	bool Hire(); //a mechanic, it starts at an entrance. false: there is no path in the park
+	bool Hire(EStaffJob eJob); //it starts at an entrance. false: there is no path in the park
 	void Fire(int nID); //it goes home
 	const std::vector<SWorker>& GetWorkers() const { return m_aWorkers; } //also the fired ones, until they are gone
 	const SWorker* GetWorker(int nID) const; //nullptr: it doesn't work here (any more)
@@ -49,6 +71,8 @@ public:
 private:
 	void AssignJobs();
 	bool Move(SWorker& Worker, float fFrame); //false: it went home
+	void Clean(SWorker& Worker); //the work of a handyman is ready
+	bool LookForTrash(SWorker& Worker, int& nEdge); //of a handyman. true: there is something to do, at its place (it starts that) or in the direction of nEdge
 	bool PickStep(SWorker& Worker); //the next tile. false: it went home
 	bool PutToStart(SWorker& Worker); //false: there is no place
 	uint16_t GetDistance(const SWorker& Worker, int nDestination) const; //in steps, 0xFFFF: no way

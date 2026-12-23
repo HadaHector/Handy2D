@@ -1,0 +1,30 @@
+{
+	"table": {
+		"$type": "CAsset",
+		"buildprice": 60,
+		"destroyprice": 6,
+		"spriteheight": 40,
+		"spriteslot": "object",
+		"sprites": [
+			"resources/facilities/table.png"
+		],
+		"boxes": [
+			{
+				"x": 0,
+				"y": 0,
+				"bottom": 32,
+				"sizex": 16,
+				"sizey": 16,
+				"height": 8
+			}
+		],
+		"facility": {
+			"type": "table",
+			"name": "Table",
+			"price": 0,
+			"appeal": 2,
+			"capacity": 4,
+			"inside": false
+		}
+	}
+}

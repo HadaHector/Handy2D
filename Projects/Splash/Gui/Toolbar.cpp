@@ -5,6 +5,7 @@
 #include "StaffWindow.h"
 #include "ParkWindow.h"
 #include "PipeWindow.h"
+#include "SplashGame.h"
 #include "Map/TiledMap.h"
 #include "Assets/Asset.h"
 #include "Assets/EdgeAsset.h"
@@ -48,6 +49,9 @@ PToolbar CToolbar::Create(CTiledMap* pMap)
 		pMap->SetInteractionMode(EInteraction_ObjectBuild);
 	}; };
 
+	auto Game = [](void (CSplashGame::*OnClick)()) { return [OnClick]() { CSplashGame::GetInstance()->DoLater([OnClick]() { (CSplashGame::GetInstance()->*OnClick)(); }); }; };
+	pToolbar->AddButton(g_sIcons + "menu.png", Game(&CSplashGame::OpenGameMenu));
+	pToolbar->AddSeparator();
 	pToolbar->AddButton(g_sIcons + "rotate.png", [pMap]() { pMap->m_Renderer.Rotate(); });
 	pToolbar->m_pUnderground = pToolbar->AddButton(g_sIcons + "underground.png", [pMap]() { pMap->ToggleUnderground(); });
 	pToolbar->AddSeparator();
@@ -73,13 +77,19 @@ PToolbar CToolbar::Create(CTiledMap* pMap)
 		{ WithPrice<CPipeAsset>("Water pipe", "pipe"), g_sIcons + "pipe.png", Mode(EInteraction_PipeBuild) },
 		{ "Water intake (outside of the park)", g_sIcons + "intake.png", Object("intake"), true } //like the entrances
 	}));
-	pToolbar->AddTool(g_sIcons + "food.png", CToolWindow::Create(pMap, "Facilities", {
+	PToolWindow pFacilities = CToolWindow::Create(pMap, "Facilities", {
 		{ WithPrice<CAsset>("Changing room", "changing"), g_sIcons + "changing.png", Object("changing") },
 		{ WithPrice<CAsset>("Toilet", "toilet"), g_sIcons + "toilet.png", Object("toilet") },
+		{ WithPrice<CAsset>("Shower", "shower"), g_sIcons + "shower.png", Object("shower") },
 		{ WithPrice<CAsset>("Snack bar", "food"), g_sIcons + "food.png", Object("food") },
 		{ WithPrice<CAsset>("Drink stand", "drink"), g_sIcons + "drink.png", Object("drink") },
+		{ WithPrice<CAsset>("Table (on a path)", "table"), g_sIcons + "table.png", Object("table") },
+		{ WithPrice<CAsset>("Bench (side of a path)", "bench"), g_sIcons + "bench.png", Object("bench") },
+		{ WithPrice<CAsset>("Trash can (side of a path)", "trashcan"), g_sIcons + "trashcan.png", Object("trashcan") },
 		{ "Entrance (on a path)", g_sIcons + "entrance.png", Object("entrance"), true } //the level says where they are
-	}));
+	});
+	pFacilities->AddTurnButton();
+	pToolbar->AddTool(g_sIcons + "food.png", pFacilities);
 	pToolbar->AddTool(g_sIcons + "tree.png", CToolWindow::Create(pMap, "Decorations", {
 		{ WithPrice<CAsset>("Tree", "tree"), g_sIcons + "tree.png", Object("tree") },
 		{ WithPrice<CAsset>("Bush", "bush"), g_sIcons + "bush.png", Object("bush") },
@@ -88,6 +98,14 @@ PToolbar CToolbar::Create(CTiledMap* pMap)
 			pMap->SetInteractionMode(EInteraction_EdgeBuild);
 		} }
 	}));
+
+	if (pMap->IsLevelEditor())
+	{
+		pToolbar->m_pMap = pMap;
+		pToolbar->AddSeparator();
+		pToolbar->AddButton(g_sIcons + "level_settings.png", Game(&CSplashGame::OpenLevelSettings));
+		return pToolbar;
+	}
 
 	//the game speed: slower, the speed, faster (also numpad - and +). The slowest is paused
 	pToolbar->m_pMap = pMap;
@@ -113,7 +131,8 @@ PToolbar CToolbar::Create(CTiledMap* pMap)
 	pToolbar->m_pStaffWindow->SetPosition({ pToolbar->m_nNextX, g_nButtonSize + 2 * g_nMargin + 4 });
 	pToolbar->m_pStaff = pToolbar->AddButton(g_sIcons + "staff.png", [pThis]() { pThis->ToggleWindow(pThis->m_pStaffWindow); });
 
-	pToolbar->AddSeparator();
+	if (!pMap->GetLevelName().empty()) return pToolbar;
+	pToolbar->AddSeparator(); //only on the test map, the levels are made in the scenario editor
 	pToolbar->m_pEditor = pToolbar->AddButton(g_sIcons + "editor.png", [pMap]() { pMap->SetEditing(!pMap->IsEditing()); });
 	return pToolbar;
 }

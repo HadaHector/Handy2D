@@ -45,13 +45,14 @@ const SFacilityInfo& SFacility::GetInfo() const
 	return m_pAsset->GetFacility();
 }
 
-SFacility& CPark::AddFacility(const CAsset* pAsset, IntVec vTile, int nLevel)
+SFacility& CPark::AddFacility(const CAsset* pAsset, IntVec vTile, int nLevel, int nRotation)
 {
 	SFacility& Facility = m_mFacilities[++m_nLastID];
 	Facility.m_nID = m_nLastID;
 	Facility.m_pAsset = pAsset;
 	Facility.m_vTile = vTile;
 	Facility.m_nLevel = nLevel;
+	Facility.m_nRotation = nRotation;
 	Facility.m_nPrice = pAsset->GetFacility().m_nPrice;
 
 	//the first number that isn't used yet

@@ -20,6 +20,7 @@ class CToolWindow : public CGuiWindow
 public:
 	static PToolWindow Create(CTiledMap* pMap, const std::string& sTitle, const std::vector<SToolOption>& aOptions);
 	void SelectOption(int nOption);
+	void AddTurnButton(); //for the buildings with a door, at the end of the last row. It is only there while one of them is selected
 	virtual void Close() override;
 	virtual void Render() override;
 protected:
@@ -36,5 +37,6 @@ private:
 	std::vector<SToolOption> m_aOptions;
 	std::vector<PGuiButton> m_aButtons;
 	PGuiText m_pName; //of the selected option
+	PGuiButton m_pTurn; //optional
 	int m_nSelected = -1;
 };

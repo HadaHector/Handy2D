@@ -262,7 +262,7 @@ bool CTiledMap::IsSunbathingRoad(const SRoad& Road, IntVec vPos) const
 	const CRoadAsset* pAsset = Road.m_nRoadType < m_aRoadTypes.size() ? m_aRoadTypes[Road.m_nRoadType].Get() : nullptr;
 	if (!pAsset || !pAsset->IsSunbathing() || Road.m_nSlope != -1) return false;
 	const SFacility* pFacility = m_Park.FindFacilityAt(vPos);
-	return !pFacility || pFacility->m_nLevel != Road.m_nHeight; //not under a shower
+	return !pFacility || pFacility->m_nLevel != Road.m_nHeight; //nothing stands there
 }
 
 const SRoad* CTiledMap::FindRoad(IntVec vPos, int nEdge, int nHeight) const
@@ -345,11 +345,16 @@ std::vector<SSpriteData> CTiledMap::GetRoadSprites(const SRoad& Road, IntVec vPo
 	}
 	else
 	{
-		//It has no border next to a pool either, that is only how it looks: the connections are for walking too.
-		//A corner has no border if there is a road or a pool on all the four tiles around it
+		//It has no border next to a pool, a shower or the door of a building either, that is only how it looks: the connections are for walking too.
+		//A corner has no border if there is a road, a pool or a shower on all the four tiles around it
 		static const IntVec s_aDirections[4] = { { 0,-1 },{ 1,0 },{ 0,1 },{ -1,0 } }; //over edge i
 		auto IsPool = [&](IntVec vTile) { return FindPoolTile(vTile, Road.m_nHeight) != nullptr; };
-		auto IsCovered = [&](IntVec vTile) { return HasFlatRoad(vTile, Road.m_nHeight) || IsPool(vTile); };
+		auto IsShower = [&](IntVec vTile)
+		{
+			const SFacility* pFacility = m_Park.FindFacilityAt(vTile);
+			return pFacility && pFacility->GetInfo().m_eType == EFacilityType::Shower && pFacility->m_nLevel == Road.m_nHeight;
+		};
+		auto IsCovered = [&](IntVec vTile) { return HasFlatRoad(vTile, Road.m_nHeight) || IsPool(vTile) || IsShower(vTile); };
 		const bool bBasin = pAsset->GetWashing() > 0; //that is only open to the basins next to it
 		auto IsBasin = [&](IntVec vTile)
 		{
@@ -360,7 +365,7 @@ std::vector<SSpriteData> CTiledMap::GetRoadSprites(const SRoad& Road, IntVec vPo
 		for (int i = 0; i < 4; ++i)
 		{
 			const IntVec vA = s_aDirections[(i + 3) % 4], vB = s_aDirections[i];
-			aOpen[i] = Road.IsConnected(i) || IsPool(vPos + vB);
+			aOpen[i] = Road.IsConnected(i) || IsPool(vPos + vB) || OpensTo(vPos, i, Road.m_nHeight);
 			aFilled[i] = IsCovered(vPos + vA) && IsCovered(vPos + vB) && IsCovered(vPos + vA + vB);
 			if (!bBasin) continue;
 			aOpen[i] = IsBasin(vPos + vB);

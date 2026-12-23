@@ -8,6 +8,7 @@ POINTER_TYPEDEFS(Toolbar)
 class CToolbar : public CGuiFrame
 {
 public:
+	//in the scenario editor it has the settings of the level instead of the things of a running park
 	static PToolbar Create(CTiledMap* pMap);
 	virtual void Render() override;
 private:

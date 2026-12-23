@@ -47,6 +47,9 @@ public:
 			Input::m_aJustReleased.insert(key);
 		}
 		break;
+		case SDL_TEXTINPUT:
+			Input::m_sText += Event.text.text;
+			break;
 		case SDL_MOUSEMOTION:
 			Input::m_vMousePos.x = Event.motion.x;
 			Input::m_vMousePos.y = Event.motion.y;

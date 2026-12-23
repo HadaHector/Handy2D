@@ -14,7 +14,7 @@ public:
 private:
 	static const int s_nTools = 3;
 	static const int s_nParts = 3;
-	static const int s_nDevices = 4;
+	static const int s_nDevices = 3;
 
 	PGuiButton AddButton(int nX, int nWidth, std::function<void()> OnClick);
 	void AddSeparator(int nX);

@@ -1,6 +1,7 @@
 #pragma once
 #include <unordered_map>
 #include <set>
+#include <string>
 #include "Geometry.h"
 #include "Keys.h"
 
@@ -26,13 +27,17 @@ class Input
 	static std::set<int> m_aPressed;
 	static IntVec m_vMousePos;
 	static int m_nMouseWheel;
+	static std::string m_sText;
 
 	friend class SDLEventHandler;
 public:
 	static void Update();
 	static const SToggleState& GetKey(int key);
 	static IntVec GetMousePos() { return m_vMousePos; }
+	static bool IsMouseInWindow(); //and the window is the active one. Otherwise GetMousePos() is where the mouse left it
+	static void CaptureMouse(); //the mouse is followed outside of the window too, until a button is released
 	static int GetMouseWheel() { return m_nMouseWheel; } //steps in this frame, positive: away from the user
+	static const std::string& GetText() { return m_sText; } //what was typed in this frame, UTF-8
 
 };
 
