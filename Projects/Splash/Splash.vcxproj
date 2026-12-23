@@ -162,6 +162,7 @@
     <ClCompile Include="SplashGame.cpp" />
     <ClCompile Include="Map\Calendar.cpp" />
     <ClCompile Include="Map\Guests.cpp" />
+    <ClCompile Include="Map\GuestSave.cpp" />
     <ClCompile Include="Map\MapSave.cpp" />
     <ClCompile Include="Map\Park.cpp" />
     <ClCompile Include="Map\Staff.cpp" />
@@ -228,6 +229,7 @@
     <ClInclude Include="Map\Box.h" />
     <ClInclude Include="Map\Calendar.h" />
     <ClInclude Include="Map\Guests.h" />
+    <ClInclude Include="Map\GuestSave.h" />
     <ClInclude Include="Map\Park.h" />
     <ClInclude Include="Map\Staff.h" />
     <ClInclude Include="Map\Pool.h" />

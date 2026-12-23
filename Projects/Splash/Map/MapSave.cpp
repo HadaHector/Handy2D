@@ -1,4 +1,5 @@
 #include "TiledMap.h"
+#include "GuestSave.h"
 #include <fstream>
 #include <iterator>
 #include <direct.h>
@@ -70,6 +71,17 @@ namespace
 		EStaffJob m_eJob = EStaffJob::Mechanic;
 		double m_fX = 0, m_fY = 0;
 		int m_nLevel = 0;
+		//what it does now
+		double m_fTargetX = 0, m_fTargetY = 0; //the next step
+		int m_nTargetLevel = 0;
+		int m_nDirection = -1;
+		double m_fWait = 0;
+		std::vector<int> m_aMachine; //x, y of the one it goes to or repairs, empty: none
+		bool m_bRepairing = false;
+		std::vector<int> m_aCleaned; //x, y, level of the tile it cleans or goes to, empty: none
+		bool m_bEmptying = false; //the trash can on that tile
+		double m_fWork = 0;
+		bool m_bFired = false; //it is still on its way home
 
 		void DefineSchema(CIOSchema& Schema)
 		{
@@ -79,6 +91,17 @@ namespace
 			IO_MEMBER(m_fX, "x");
 			IO_MEMBER(m_fY, "y");
 			IO_MEMBER(m_nLevel, "level");
+			IO_MEMBER(m_fTargetX, "targetx");
+			IO_MEMBER(m_fTargetY, "targety");
+			IO_MEMBER(m_nTargetLevel, "targetlevel");
+			IO_MEMBER(m_nDirection, "direction");
+			IO_MEMBER(m_fWait, "wait");
+			IO_MEMBER(m_aMachine, "machine");
+			IO_MEMBER(m_bRepairing, "repairing");
+			IO_MEMBER(m_aCleaned, "cleaned");
+			IO_MEMBER(m_bEmptying, "emptying");
+			IO_MEMBER(m_fWork, "work");
+			IO_MEMBER(m_bFired, "fired");
 		}
 	};
 
@@ -245,6 +268,7 @@ namespace
 		int m_nVersion = 0;
 		std::string m_sLevel; //the park was started from this level, empty: the test map, or it is a level itself
 		int m_nGuests = 0; //how many there are
+		std::vector<SSavedGuest> m_aGuests;
 		int m_nWidth = 0, m_nHeight = 0;
 
 		//the types used on the map, by name
@@ -305,6 +329,7 @@ namespace
 			IO_MEMBER(m_aPipes, "pipes");
 			IO_MEMBER(m_aFacilities, "facilities");
 			IO_MEMBER(m_aLitter, "litter");
+			IO_MEMBER(m_aGuests, "guestlist");
 			IO_MEMBER(m_aMachines, "machines");
 			IO_MEMBER(m_aStaff, "staff");
 			IO_MEMBER(m_sMoney, "money");
@@ -402,6 +427,7 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 	Save.m_nVersion = g_nSaveVersion;
 	Save.m_sLevel = m_sLevelName;
 	Save.m_nGuests = (int)m_Guests.GetCount();
+	Save.m_aGuests = m_Guests.GetSaved();
 	Save.m_nWidth = m_vSize.x;
 	Save.m_nHeight = m_vSize.y;
 	Save.m_aTileTypes = GetNames(m_aTileTypes);
@@ -537,7 +563,6 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 	}
 	for (const SWorker& Worker : m_Staff.GetWorkers())
 	{
-		if (Worker.m_bFired) continue;
 		SSavedWorker Saved;
 		Saved.m_nID = Worker.m_nID;
 		Saved.m_sName = Worker.m_sName;
@@ -545,6 +570,18 @@ bool CTiledMap::SaveToFile(const std::string& sPath, std::string& sError) const
 		Saved.m_fX = Worker.m_vPos.x;
 		Saved.m_fY = Worker.m_vPos.y;
 		Saved.m_nLevel = Worker.m_nLevel;
+		Saved.m_fTargetX = Worker.m_vTarget.x;
+		Saved.m_fTargetY = Worker.m_vTarget.y;
+		Saved.m_nTargetLevel = Worker.m_nTargetLevel;
+		Saved.m_nDirection = Worker.m_nDirection;
+		Saved.m_fWait = Worker.m_fWait;
+		const auto itMachine = m_Park.GetMachines().find(Worker.m_nMachine);
+		if (itMachine != m_Park.GetMachines().end()) Saved.m_aMachine = { itMachine->second.m_vTile.x, itMachine->second.m_vTile.y };
+		Saved.m_bRepairing = Worker.m_bRepairing;
+		if (Worker.m_bCleaning) Saved.m_aCleaned = { Worker.m_vCleaned.x, Worker.m_vCleaned.y, Worker.m_nCleanedLevel };
+		Saved.m_bEmptying = Worker.m_nEmptied != 0;
+		Saved.m_fWork = Worker.m_fWork;
+		Saved.m_bFired = Worker.m_bFired;
 		Save.m_aStaff.push_back(Saved);
 	}
 	Save.m_nEntranceFee = m_Park.GetEntranceFee();
@@ -651,7 +688,7 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		return false;
 	}
 
-	//the old map is gone from here. The guests aren't saved yet, the same number of new ones come
+	//the old map is gone from here
 	ClearMap({ nWidth, nHeight });
 	m_sLevelName = Save.m_sLevel;
 
@@ -743,7 +780,7 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		pMachine->m_bBroken = Saved.m_bBroken;
 		pMachine->m_fRepaired = Saved.m_fRepaired;
 	}
-	//they find their jobs again
+	//they go on with what they did. The machines and trash cans have new IDs
 	for (const SSavedWorker& Saved : Save.m_aStaff)
 	{
 		SWorker Worker;
@@ -752,6 +789,26 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 		Worker.m_eJob = Saved.m_eJob;
 		Worker.m_vPos = Vec((float)Saved.m_fX, (float)Saved.m_fY);
 		Worker.m_nLevel = Saved.m_nLevel;
+		Worker.m_vTarget = Vec((float)Saved.m_fTargetX, (float)Saved.m_fTargetY); //if there is no way there, OnWalkMapChanged corrects it
+		Worker.m_nTargetLevel = Saved.m_nTargetLevel;
+		Worker.m_nDirection = Saved.m_nDirection;
+		Worker.m_fWait = (float)Saved.m_fWait;
+		const SMachine* pMachine = Saved.m_aMachine.size() == 2 ? m_Park.FindMachineAt({ Saved.m_aMachine[0], Saved.m_aMachine[1] }) : nullptr;
+		if (pMachine)
+		{
+			Worker.m_nMachine = pMachine->m_nID;
+			Worker.m_bRepairing = Saved.m_bRepairing;
+		}
+		if (Saved.m_aCleaned.size() == 3)
+		{
+			Worker.m_bCleaning = true;
+			Worker.m_vCleaned = { Saved.m_aCleaned[0], Saved.m_aCleaned[1] };
+			Worker.m_nCleanedLevel = Saved.m_aCleaned[2];
+			const SFacility* pTrashCan = Saved.m_bEmptying ? m_Park.FindFacilityAt(Worker.m_vCleaned) : nullptr;
+			if (pTrashCan && pTrashCan->IsTrashCan()) Worker.m_nEmptied = pTrashCan->m_nID;
+			if (!Saved.m_bEmptying || Worker.m_nEmptied != 0) Worker.m_fWork = (float)Saved.m_fWork;
+		}
+		Worker.m_bFired = Saved.m_bFired;
 		m_Staff.Restore(Worker);
 	}
 	m_Park.SetEntranceFee(Save.m_nEntranceFee);
@@ -915,7 +972,13 @@ bool CTiledMap::LoadFromFile(const std::string& sPath, std::string& sError)
 	}
 
 	m_WalkMap.MarkAllChanged();
-	AddGuests((std::max)(0, Save.m_nGuests));
+	if (!Save.m_aGuests.empty())
+	{
+		UpdateWalkMap();
+		for (const std::unique_ptr<CPool>& pPool : m_aPools) m_WalkMap.SetDestinationWater(pPool->m_nDestination, pPool->GetWater()->m_fTemperature, pPool->GetWater()->m_fDirt); //they look at it right away
+		m_Guests.Restore(Save.m_aGuests);
+	}
+	else AddGuests((std::max)(0, Save.m_nGuests)); //a save without the guests: the same number of new ones come
 
 	if (nSkipped > 0)
 	{

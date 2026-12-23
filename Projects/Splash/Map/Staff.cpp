@@ -107,8 +107,6 @@ bool CStaff::Hire(EStaffJob eJob)
 void CStaff::Restore(const SWorker& Worker)
 {
 	m_aWorkers.push_back(Worker);
-	m_aWorkers.back().m_vTarget = Worker.m_vPos;
-	m_aWorkers.back().m_nTargetLevel = Worker.m_nLevel;
 	m_nLastID = (std::max)(m_nLastID, Worker.m_nID);
 }
 

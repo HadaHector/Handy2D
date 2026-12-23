@@ -6,6 +6,7 @@ class CTiledMapRenderer;
 class CPark;
 struct SFacility;
 struct SFacilityInfo;
+struct SSavedGuest;
 enum class EFacilityType;
 
 //The guests, in arrays: one element for each guest in every array. 
@@ -169,6 +170,8 @@ public:
 	void Add(int nCount); //at random exits with a way to an entrance, if there are any. The walk map has to be up to date
 	void Clear() { m_List.Clear(); }
 	size_t GetCount() const { return m_List.GetCount(); }
+	std::vector<SSavedGuest> GetSaved() const;
+	void Restore(const std::vector<SSavedGuest>& aGuests); //after loading, the walk map and the facilities have to be ready
 	void SetArrivalRate(float fPerSecond) { m_fArrivalRate = fPerSecond; } //new guests come at the exits
 	bool GetInfo(uint32_t nID, SGuestInfo& Info) const; //false: it is not in the park (any more)
 	int CountInPark() const; //the ones that paid at the entrance
@@ -223,6 +226,7 @@ private:
 	void Separate(float fFrame); //pushes the ones that are too close apart
 	void Show(); //puts them into the renderer's lists
 	void LoadLooks();
+	static int GetPeopleCount(); //the different looks
 	bool IsHidden(size_t nGuest) const { return m_aHidden[nGuest] != 0; } //it is in a building
 	bool IsAway(size_t nGuest) const { return IsHidden(nGuest) || m_List.m_aSeated[nGuest]; } //it isn't in the way of the others
 	void CountFacilities(); //the guests in each, and m_aHidden

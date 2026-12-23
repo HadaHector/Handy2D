@@ -952,6 +952,11 @@ void CGuests::LoadLooks()
 	LoadRow(g_LitterImage, 4, m_Renderer.m_aLitterLooks);
 }
 
+int CGuests::GetPeopleCount()
+{
+	return g_nGuestPeople;
+}
+
 void CGuests::Add(int nCount)
 {
 	LoadLooks();
